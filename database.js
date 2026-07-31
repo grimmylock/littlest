@@ -107,7 +107,8 @@ const WEAPON_DB = {
 		AK103: { name: 'AK-103', baseDamage: 25, ammoType: '7.62x39mm', magCapacity: 30, range: '45cm', tier: 3, automatic: true },
 		IL86: { name: 'IL86 (L85A1)', baseDamage: 24, ammoType: '5.56x45mm', magCapacity: 30, range: '45cm', tier: 4, automatic: true },
 		AK74MONOLITH: { name: 'AK-74 MONOLITH', baseDamage: 22, ammoType: '5.45x39mm', magCapacity: 30, range: '45cm', tier: 4, preAttached: ['Laser','Red Dot'], automatic: true },
-		AN94: { name: 'AN-94 Abakan', baseDamage: 22, ammoType: '5.45x39mm', magCapacity: 30, range: '45cm', tier: 4, burstFireApCost: 2, automatic: true },
+		// Hyperburst: two rounds land before recoil is felt, so no Disadvantage.
+		AN94: { name: 'AN-94 Abakan', baseDamage: 22, ammoType: '5.45x39mm', magCapacity: 30, range: '45cm', tier: 4, hyperburst: true, hyperburstRounds: 2, automatic: true },
 		FT200M: { name: 'FT-200M (F2000)', baseDamage: 26, ammoType: '5.56x45mm', magCapacity: 30, range: '50cm', tier: 5, automatic: true },
 		FN_FAL: { name: 'FN FAL', baseDamage: 30, ammoType: '7.62x51mm', magCapacity: 20, range: '50cm', tier: 4, automatic: true },
 	},
@@ -248,7 +249,7 @@ const PERK_DB = {
   SuppressiveFire: { name: 'Suppressive Fire', category: 'Assault Rifles', description: '3 AP, 10cm AoE. Targets fail an Agility check or lose 2 AP.', activeAction: true },
 
   // SMG
-  BulletHose: { name: 'Bullet Hose', category: 'SMG', description: 'Burst fire costs 2 AP if the target is within 10cm.' },
+  BulletHose: { name: 'Bullet Hose', category: 'SMG', description: 'SMG bursts within 10cm lose Disadvantage.' },
   RunAndGun: { name: 'Run and Gun', category: 'SMG', description: 'Spend 2 AP to move 2 MP and shoot mid-stride.', activeAction: true },
   HitAndRun: { name: 'Hit and Run', category: 'SMG', description: 'Gain 1 free MP after attacking.' },
 

@@ -179,6 +179,37 @@ function isBurstCapable(weapon) {
   return !!(weapon && weapon.db && weapon.db.automatic);
 }
 
+// How long a weapon can hold the trigger down before recoil walks it off target.
+const BURST_ROUND_CAP = { smg: 8, assault: 6, shotgun: 3, heavy: 8, sniper: 3, sidearm: 3, handcannon: 3 };
+const BURST_MAG_FRACTION = 0.2;
+const BURST_DAMAGE_PER_EXTRA_ROUND = 0.2;
+
+// Burst length comes from the magazine, so a deep magazine is what makes a
+// weapon feel automatic. Shredder burns double the ammo for Advantage without
+// making the burst itself longer on target.
+function getBurstRounds(weapon, unit) {
+  if (!weapon) return 1;
+  if (weapon.db && weapon.db.hyperburst) return weapon.db.hyperburstRounds || 2;
+  const cap = BURST_ROUND_CAP[getWeaponCategory(weapon)] || 3;
+  const fromMag = Math.ceil((weapon.magCapacity || 0) * BURST_MAG_FRACTION);
+  return Math.max(1, Math.min(cap, Math.max(3, fromMag)));
+}
+
+function getBurstAmmoCost(weapon, unit) {
+  const shredder = hasPerk(unit, 'Shredder') && getWeaponCategory(weapon) === 'heavy';
+  return getBurstRounds(weapon, unit) * (shredder ? 2 : 1);
+}
+
+// Every round after the first adds 20% of the weapon's base damage.
+function getBurstDamageMultiplier(weapon, unit) {
+  return 1 + BURST_DAMAGE_PER_EXTRA_ROUND * (getBurstRounds(weapon, unit) - 1);
+}
+
+function getBurstApCost(weapon) {
+  if (weapon && weapon.db && typeof weapon.db.burstFireApCost === 'number') return weapon.db.burstFireApCost;
+  return getWeaponCategory(weapon) === 'heavy' ? 3 : 2;
+}
+
 function getEquippedArmorMods(unit) {
   if (!unit || !unit.armorMods) return [];
   return [unit.armorMods.slotA, unit.armorMods.slotB]
@@ -1051,9 +1082,8 @@ class Weapon {
     const modeName = fireMode === 'Burst' ? 'Burst' : 'Single';
     const category = getWeaponCategory(this);
     const shredder = modeName === 'Burst' && hasPerk(attacker, 'Shredder') && category === 'heavy';
-    const burstRounds = Math.max(1, Math.ceil(this.magCapacity * 0.33)) * (shredder ? 2 : 1);
     // Melee weapons swing instead of feeding from a magazine.
-    const roundsToUse = category === 'melee' ? 0 : (modeName === 'Burst' ? burstRounds : 1);
+    const roundsToUse = category === 'melee' ? 0 : (modeName === 'Burst' ? getBurstAmmoCost(this, attacker) : 1);
 
     if (this.currentMagazine < roundsToUse) {
       log(`${this.name} does not have enough rounds for ${modeName} fire (${roundsToUse} required).`);
@@ -1087,7 +1117,13 @@ class Weapon {
       log(`Attachments grant ${attachmentEffects.toHit >= 0 ? '+' : ''}${attachmentEffects.toHit} to the attack roll.`);
     }
 
+    const bulletHose = modeName === 'Burst'
+      && hasPerk(attacker, 'BulletHose')
+      && category === 'smg'
+      && tilesToCm(distanceTiles) <= 10;
     const burstHasDisadvantage = modeName === 'Burst'
+      && !bulletHose
+      && !(this.db && this.db.hyperburst)
       && !(hasPerk(attacker, 'RecoilControl') && category === 'assault')
       && !shredder;
     let advantageState = 'standard';
@@ -1127,7 +1163,9 @@ class Weapon {
       return {hit: false, parried: true};
     }
 
-    let baseDamage = modeName === 'Burst' ? this.baseDamage * 1.5 : this.baseDamage;
+    let baseDamage = modeName === 'Burst'
+      ? this.baseDamage * getBurstDamageMultiplier(this, attacker)
+      : this.baseDamage;
     if (silentTakedown) baseDamage *= 1.5;
     const closeRange = tilesToCm(distanceTiles) <= 10;
     if (category === 'shotgun' && hasPerk(attacker, 'Breacher') && closeRange) {
@@ -1648,8 +1686,7 @@ class Player {
 
     let apCost;
     if (fireMode === 'Burst') {
-      apCost = (weapon.db && weapon.db.burstFireApCost) || 3;
-      if (hasPerk(this, 'BulletHose') && category === 'smg' && tilesToCm(distanceTiles) <= 10) apCost = 2;
+      apCost = getBurstApCost(weapon);
     } else {
       apCost = getSingleShotApCost(weapon, this);
     }
@@ -1657,12 +1694,9 @@ class Player {
     if (this.hasBlackStar && this.blackStarCharges <= 0) {
       apCost += 1;
     }
-    const shredder = fireMode === 'Burst' && hasPerk(this, 'Shredder') && category === 'heavy';
     const roundsToUse = category === 'melee'
       ? 0
-      : (fireMode === 'Burst'
-        ? Math.max(1, Math.ceil(weapon.magCapacity * 0.33)) * (shredder ? 2 : 1)
-        : 1);
+      : (fireMode === 'Burst' ? getBurstAmmoCost(weapon, this) : 1);
 
     if (weapon.isJammed) {
       log('Weapon is jammed. Clear jam before attacking.');
@@ -1811,7 +1845,7 @@ class Player {
       log(`Not enough AP for Suppressive Fire. ${apCost} AP required.`);
       return;
     }
-    const rounds = Math.max(1, Math.ceil(weapon.magCapacity * 0.33));
+    const rounds = getBurstRounds(weapon, this) * 2;
     if (weapon.currentMagazine < rounds) {
       log(`Suppressive Fire needs ${rounds} rounds in the magazine.`);
       return;
@@ -2542,7 +2576,7 @@ function updateUI() {
   // Defensive button toggles
   if (attackButton) {
     const attackApCost = getSelectedFireMode() === 'Burst'
-      ? ((weapon && weapon.db && weapon.db.burstFireApCost) || 3)
+      ? getBurstApCost(weapon)
       : getSingleShotApCost(weapon, player);
     attackButton.textContent = `Attack (${attackApCost} AP)`;
     attackButton.disabled = (
