@@ -46,6 +46,7 @@ const gameState = {
 };
 
 let terrainMap = [];
+let selectedEnemy = null;
 
 function hasPerk(unit, perk) {
   if (!unit) return false;
@@ -2271,6 +2272,12 @@ function drawEnemies() {
     }
     ctx.fillStyle = 'red';
     ctx.fillRect(enemy.x * TILE_SIZE, enemy.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+
+    if (enemy === selectedEnemy) {
+      ctx.strokeStyle = 'yellow';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(enemy.x * TILE_SIZE + 1.5, enemy.y * TILE_SIZE + 1.5, TILE_SIZE - 3, TILE_SIZE - 3);
+    }
   });
 }
 
@@ -2298,7 +2305,17 @@ function render() {
 function getTargetInRange() {
   const weapon = player.equippedWeapon;
   const range = (weapon && weapon.rangeTiles) || 1;
-  return enemies.find((enemy) => enemy.isAlive() && distance(player, enemy) <= range);
+
+  // Prefer the player's manually selected target, as long as it's still valid.
+  if (selectedEnemy && selectedEnemy.isAlive() && distance(player, selectedEnemy) <= range) {
+    return selectedEnemy;
+  }
+
+  // Otherwise fall back to the nearest living enemy in range.
+  const inRange = enemies.filter((enemy) => enemy.isAlive() && distance(player, enemy) <= range);
+  if (inRange.length === 0) return null;
+  inRange.sort((a, b) => distance(player, a) - distance(player, b));
+  return inRange[0];
 }
 
 function playerEndTurn() {
@@ -2516,12 +2533,36 @@ canvas.addEventListener('click', (event) => {
     return; // Handled by PDA Map tab buttons now
   }
 
-  if (!gameState.boltMode || gameState.currentTurn !== 'player') {
+  if (gameState.currentTurn !== 'player') {
     return;
   }
 
   const x = Math.floor(clickX / TILE_SIZE);
   const y = Math.floor(clickY / TILE_SIZE);
+
+  // Target selection: click a living enemy to select/deselect it as the active attack target.
+  // Skipped while in bolt-throw mode, since clicks there are aimed at tiles instead.
+  if (!gameState.boltMode) {
+    const clickedEnemy = enemies.find((enemy) => enemy.isAlive() && enemy.x === x && enemy.y === y);
+    if (clickedEnemy) {
+      if (selectedEnemy === clickedEnemy) {
+        selectedEnemy = null;
+        log('Target deselected.');
+      } else {
+        selectedEnemy = clickedEnemy;
+        log(`Selected target: ${clickedEnemy.name} (HP ${clickedEnemy.hp}/${clickedEnemy.maxHp}).`);
+      }
+      render();
+      return;
+    }
+
+    if (selectedEnemy) {
+      selectedEnemy = null;
+      render();
+    }
+    return;
+  }
+
   const target = {x, y};
 
   if (distance(player, target) > BOLT_MAX_RANGE) {
@@ -2723,6 +2764,7 @@ function initializeTacticalEncounterForZone(zoneId) {
 
   enemies.length = 0;
   anomalies.length = 0;
+  selectedEnemy = null;
   createEmptyTerrainMap();
 
   const hazardCount = Math.max(2, zone.baseHazardModifier * 2);
