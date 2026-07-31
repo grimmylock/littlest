@@ -4,6 +4,9 @@ const TILE_SIZE = 25;
 const GRID_WIDTH = canvas.width / TILE_SIZE;
 const GRID_HEIGHT = canvas.height / TILE_SIZE;
 
+// One tile of the tactical grid represents 2.5cm on the tabletop.
+const CM_PER_TILE = 2.5;
+
 // A full-width crossing of the map (GRID_WIDTH tiles) represents ~1km.
 // These per-tile rates are calibrated so crossing the entire map costs
 // ~1.5 hunger, ~1.5 thirst, and ~1 tiredness.
@@ -31,6 +34,7 @@ const throwBoltButton = document.getElementById('throwBoltButton');
 const interactButton = document.getElementById('interactButton');
 const reloadButton = document.getElementById('reloadButton');
 const clearJamButton = document.getElementById('clearJamButton');
+const sprintButton = document.getElementById('sprintButton');
 const endTurnButton = document.getElementById('endTurnButton');
 const combatLog = document.getElementById('combatLog');
 const openTraderBtn = document.getElementById('openTraderBtn');
@@ -58,6 +62,65 @@ function hasPerk(unit, perk) {
   if (Array.isArray(unit.activePerks)) return unit.activePerks.includes(perk);
   if (Array.isArray(unit.perks)) return unit.perks.includes(perk);
   return false;
+}
+
+// Damage reduction is capped so no build becomes immune to a damage type.
+const MAX_DR = 0.90;
+
+function tilesToCm(tiles) {
+  return tiles * CM_PER_TILE;
+}
+
+function cmToTiles(cm) {
+  return cm / CM_PER_TILE;
+}
+
+// Tag every weapon entry with the arsenal category it lives under so perks
+// and attachments can be gated by weapon class.
+Object.keys(WEAPON_DB || {}).forEach((category) => {
+  Object.keys(WEAPON_DB[category]).forEach((key) => {
+    WEAPON_DB[category][key].category = category;
+  });
+});
+
+function getWeaponCategory(weapon) {
+  return (weapon && weapon.db && weapon.db.category) || null;
+}
+
+function getEquippedArmorMods(unit) {
+  if (!unit || !unit.armorMods) return [];
+  return [unit.armorMods.slotA, unit.armorMods.slotB]
+    .filter(Boolean)
+    .map((id) => ARMOR_MOD_DB[id])
+    .filter(Boolean);
+}
+
+// Phys-DR of a unit against a specific attacker, including conditional mods.
+function getEffectivePhysDR(unit, attacker = null) {
+  if (!unit) return 0;
+  let dr = unit.physDR || 0;
+  const attackerIsMutant = attacker instanceof Mutant && !(attacker instanceof HumanEnemy);
+  getEquippedArmorMods(unit).forEach((mod) => {
+    if (typeof mod.physDRAdd !== 'number') return;
+    if (mod.vsAttacker === 'mutant' && !attackerIsMutant) return;
+    dr += mod.physDRAdd;
+  });
+  if (hasPerk(unit, 'Entrenched') && getWeaponCategory(unit.equippedWeapon) === 'heavy' && unit.mpSpentThisTurn === 0) {
+    dr += 0.20;
+  }
+  return Math.min(MAX_DR, dr);
+}
+
+// Anom-DR of a unit against a damage category ('Burn', 'Electro', 'Chem', 'Rad', 'Psi').
+function getEffectiveAnomDR(unit, drCategory = null) {
+  if (!unit) return 0;
+  let dr = unit.anomDR || 0;
+  getEquippedArmorMods(unit).forEach((mod) => {
+    if (typeof mod.anomDRAdd !== 'number') return;
+    if (mod.vsAnomalyTypes && !mod.vsAnomalyTypes.includes(drCategory)) return;
+    dr += mod.anomDRAdd;
+  });
+  return Math.min(MAX_DR, dr);
 }
 
 function createEmptyTerrainMap() {
@@ -268,7 +331,15 @@ function rollAttack(advantageState = 'standard', modifier = 0, targetAC = 10) {
   return {hit, total, roll};
 }
 
-function calculateDamage(baseDamage, ammoType, targetPhysDR = 0, targetAnomDR = 0) {
+// Physical damage is mitigated by Phys-DR only, anomalous damage by Anom-DR only.
+// physDRBypass is a fraction of the target's Phys-DR ignored by the weapon.
+function calculateDamage(baseDamage, ammoType, targetPhysDR = 0, targetAnomDR = 0, options = {}) {
+  const kind = options.kind || 'Phys';
+  if (kind === 'Anom') {
+    const afterAnom = baseDamage * (1 - Math.min(1, targetAnomDR));
+    return Math.max(1, Math.ceil(afterAnom));
+  }
+
   let rawDamage = baseDamage;
   let effectivePhysDR = Math.min(1, targetPhysDR);
 
@@ -284,9 +355,10 @@ function calculateDamage(baseDamage, ammoType, targetPhysDR = 0, targetAnomDR = 
     effectivePhysDR *= 0.4;
   }
 
-  const afterPhys = Math.max(0, rawDamage * (1 - effectivePhysDR));
-  const afterAnom = Math.max(1, afterPhys * (1 - Math.min(1, targetAnomDR)));
-  return Math.max(1, Math.ceil(afterAnom));
+  const bypass = Math.min(1, Math.max(0, options.physDRBypass || 0));
+  effectivePhysDR = Math.max(0, effectivePhysDR * (1 - bypass));
+
+  return Math.max(1, Math.ceil(rawDamage * (1 - effectivePhysDR)));
 }
 
 function getSelectedFireMode() {
@@ -366,8 +438,11 @@ function attemptInteract(unit) {
         log(`Gained ${obj.reward.ru} RU.`);
       }
       if (obj.reward.loot) {
-        unit.addItem(Object.assign({}, obj.reward.loot));
-        log(`Recovered loot: ${obj.reward.loot.name}.`);
+        const bonusQty = hasPerk(unit, 'Scavenger') ? 1 : 0;
+        const loot = Object.assign({}, obj.reward.loot);
+        loot.qty = (loot.qty || 1) + bonusQty;
+        unit.addItem(loot);
+        log(`Recovered loot: ${loot.name} x${loot.qty}.`);
       }
       if (obj.reward.openPath) {
         obj.opened = true;
@@ -423,7 +498,8 @@ function log(message) {
 }
 
 class Anomaly {
-  constructor(name, x, y, dc, damage, anomalyType, effects = {}) {
+  constructor(name, x, y, dc, damage, anomalyType, effects = {}, db = null) {
+    this.db = db;
     this.name = name;
     this.x = x;
     this.y = y;
@@ -449,7 +525,7 @@ function chooseRandomAnomalyDefinition() {
 
 function createAnomalyFromDb(dbEntry, x, y) {
   if (!dbEntry) return null;
-  return new Anomaly(dbEntry.name, x, y, dbEntry.dc, dbEntry.damage, dbEntry.anomalyType, dbEntry.effects);
+  return new Anomaly(dbEntry.name, x, y, dbEntry.dc, dbEntry.damage, dbEntry.anomalyType, dbEntry.effects, dbEntry);
 }
 
 function spawnRandomAnomalies(count = 6) {
@@ -508,8 +584,12 @@ function throwPlayerAway(unit, anomaly) {
 }
 
 function processTurnStart(unit) {
-  if (unit === player && hasPerk(unit, 'Sprinter')) {
-    unit.mp = Math.min(unit.maxMP, 6);
+  if (unit === player) {
+    unit.mpSpentThisTurn = 0;
+    if (hasPerk(unit, 'TacticalReposition')) {
+      unit.mp += 1;
+      log('Tactical Reposition grants 1 free MP to reach cover.');
+    }
   }
   if (unit.pendingApDrain && unit.pendingApDrain > 0) {
     const drain = Math.min(unit.ap, unit.pendingApDrain);
@@ -520,12 +600,32 @@ function processTurnStart(unit) {
 
   if (unit === player) {
     if (unit.statusEffects.bleeding) {
-      unit.takeDamage(5);
-      log('Bleeding deals 5 HP damage.');
+      const bleed = unit.artifactBleedImmune ? 0 : Math.max(0, 5 - (unit.artifactBleedReduction || 0));
+      if (bleed > 0) {
+        unit.takeDamage(bleed);
+        log(`Bleeding deals ${bleed} HP damage.`);
+      } else {
+        log('A thermal artifact neutralises the bleeding damage.');
+      }
     }
     if (unit.statusEffects.toxicBleed) {
-      unit.takeDamage(5);
-      log('Toxic Bleed deals 5 HP damage.');
+      if (hasArmorMod('ClosedBreathing')) {
+        unit.statusEffects.toxicBleed = false;
+        log('Closed-Breathing filters the toxin. Toxic Bleed ends.');
+      } else {
+        unit.takeDamage(5);
+        log('Toxic Bleed deals 5 HP damage.');
+      }
+    }
+    if (unit.radiation > 0) {
+      const radDamage = Math.max(1, Math.floor(unit.radiation / 20));
+      unit.takeDamage(radDamage);
+      log(`Radiation (${unit.radiation}) deals ${radDamage} HP damage.`);
+    }
+    if (hasPerk(unit, 'AdrenalineSurge') && !unit.adrenalineUsedThisCombat && unit.hp < 30) {
+      unit.ap += 1;
+      unit.adrenalineUsedThisCombat = true;
+      log('Adrenaline Surge grants 1 AP.');
     }
     if (unit.tempHPDuration > 0) {
       unit.tempHPDuration -= 1;
@@ -562,8 +662,9 @@ function performAnomalyCheck(unit, anomaly) {
     return;
   }
 
+  const perkBonus = hasPerk(unit, 'AnomalyWhisperer') ? 2 : 0;
   const roll = rollD20();
-  const total = roll.chosen + unit.agilityMod + detectorBonus + artifactAvoidanceBonus;
+  const total = roll.chosen + unit.agilityMod + detectorBonus + artifactAvoidanceBonus + perkBonus;
   const success = requiresCheck ? total >= anomaly.dc : false;
   const resultText = requiresCheck
     ? (roll.advantage
@@ -581,18 +682,20 @@ function performAnomalyCheck(unit, anomaly) {
 
   revealAnomaly(anomaly);
 
-  const anomDR = unit.anomDR || 0;
-  const effectiveDamage = Math.max(1, Math.ceil(anomaly.damage * (1 - anomDR)));
+  const damageKind = (anomaly.db && anomaly.db.damageKind) || 'Anom';
+  const drCategory = (anomaly.db && anomaly.db.drCategory) || null;
+  const effectiveDamage = damageKind === 'Phys'
+    ? calculateDamage(anomaly.damage, 'Standard', getEffectivePhysDR(unit), 0)
+    : calculateDamage(anomaly.damage, 'Standard', 0, getEffectiveAnomDR(unit, drCategory), { kind: 'Anom' });
   if (anomaly.anomalyType === 'Radiation') {
     if (unit === player && hasArmorMod('ClosedBreathing')) {
       log('Closed-Breathing protects against the radiation pocket. No damage taken.');
-      if (!unit.statusEffects.irradiated) unit.statusEffects.irradiated = false;
       return;
     }
     unit.hp = Math.max(0, unit.hp - effectiveDamage);
     log(`${unit === player ? 'Player' : unit.name} takes ${effectiveDamage} radiation damage from the pocket.`);
     if (unit === player) {
-      unit.statusEffects.irradiated = true;
+      unit.addRadiation(10);
     }
     return;
   }
@@ -610,11 +713,23 @@ function performAnomalyCheck(unit, anomaly) {
   }
 
   if (anomaly.anomalyType === 'Fruit Punch') {
+    if (unit === player && hasArmorMod('ClosedBreathing')) {
+      log('Closed-Breathing seals out the toxic mist. No Toxic Bleed.');
+      return;
+    }
+    if (!unit.statusEffects) unit.statusEffects = {};
     unit.statusEffects.toxicBleed = true;
     log('Toxic Bleed has been inflicted and will deal 5 HP per turn until treated.');
   }
 
   if (anomaly.anomalyType === 'Whirligig') {
+    const proneImmune = (unit.db && unit.db.immuneToProne) || (unit.equippedArmor && unit.equippedArmor.immuneToProne);
+    if (proneImmune) {
+      log(`${unit.name} is too heavy to be knocked prone.`);
+      throwPlayerAway(unit, anomaly);
+      return;
+    }
+    if (!unit.statusEffects) unit.statusEffects = {};
     unit.statusEffects.prone = true;
     throwPlayerAway(unit, anomaly);
     log(`${unit === player ? 'Player' : unit.name} is now prone and must spend 1 AP to stand up before moving.`);
@@ -752,13 +867,66 @@ class Weapon {
     this.magCapacity = magCapacity;
     this.currentMagazine = magCapacity;
     this.currentAmmoType = currentAmmoType;
-    this.reserveAmmo = Object.assign({Standard: 0, HollowPoint: 0, ArmorPiercing: 0}, reserveAmmo);
+    this.reserveAmmo = Object.assign({Standard: 0, HollowPoint: 0, ArmorPiercing: 0, Dart: 0}, reserveAmmo);
     this.fireMode = 'Single';
     this.isJammed = false;
+    this.attachments = [null, null];
   }
 
   get isLoaded() {
     return this.currentMagazine > 0;
+  }
+
+  get installedAttachments() {
+    return this.attachments.filter(Boolean).map((id) => ATTACHMENT_DB[id]).filter(Boolean);
+  }
+
+  hasAttachment(id) {
+    return this.attachments.includes(id);
+  }
+
+  get isSilenced() {
+    return !!(this.db && this.db.innateSuppressor) || this.hasAttachment('Suppressor');
+  }
+
+  installAttachment(slotIndex, attachmentId) {
+    if (slotIndex !== 0 && slotIndex !== 1) return false;
+    if (attachmentId && !ATTACHMENT_DB[attachmentId]) return false;
+    if (attachmentId && this.attachments.includes(attachmentId)) {
+      log(`${ATTACHMENT_DB[attachmentId].name} is already installed on ${this.name}.`);
+      return false;
+    }
+    this.attachments[slotIndex] = attachmentId || null;
+    return true;
+  }
+
+  // Sum of range-conditional attachment bonuses, plus any forced disadvantage.
+  getAttachmentAttackEffects(distanceTiles) {
+    const rangeCm = tilesToCm(distanceTiles);
+    let toHit = 0;
+    let disadvantage = false;
+    this.installedAttachments.forEach((att) => {
+      if (att.disadvantageUnderCm && rangeCm < att.disadvantageUnderCm) disadvantage = true;
+      if (typeof att.toHit !== 'number') return;
+      if (att.minRangeCm && rangeCm <= att.minRangeCm) return;
+      if (att.maxRangeCm && rangeCm > att.maxRangeCm) return;
+      toHit += att.toHit;
+    });
+    return { toHit, disadvantage };
+  }
+
+  // Fraction of the target's Phys-DR this weapon ignores.
+  getPhysDRBypass(distanceTiles = 0) {
+    let bypass = (this.db && this.db.ignorePhysDRPercent) || 0;
+    const owner = this.owner;
+    if (owner) {
+      const category = getWeaponCategory(this);
+      if (hasPerk(owner, 'HighVelocityImpact') && category === 'sniper' && tilesToCm(distanceTiles) > 30) {
+        bypass += 0.20;
+      }
+      if (owner.artifactPhysDRBypass) bypass += owner.artifactPhysDRBypass;
+    }
+    return Math.min(1, bypass);
   }
 
   get status() {
@@ -769,7 +937,9 @@ class Weapon {
   }
 
   calculateDamage(target) {
-    return calculateDamage(this.baseDamage, this.currentAmmoType, target.physDR || 0, target.anomDR || 0);
+    return calculateDamage(this.baseDamage, this.currentAmmoType, getEffectivePhysDR(target, this.owner), 0, {
+      physDRBypass: this.getPhysDRBypass(0),
+    });
   }
 
   fire(target, fireMode = this.fireMode, modifier = 0) {
@@ -778,9 +948,13 @@ class Weapon {
       return {hit: false, jammed: true};
     }
 
+    const attacker = this.owner || player;
+    const distanceTiles = distance(attacker, target);
     fireMode = fireMode || 'Single';
     const modeName = fireMode === 'Burst' ? 'Burst' : 'Single';
-    const roundsToUse = modeName === 'Burst' ? Math.max(1, Math.ceil(this.magCapacity * 0.33)) : 1;
+    const shredder = modeName === 'Burst' && hasPerk(attacker, 'Shredder') && getWeaponCategory(this) === 'heavy';
+    const burstRounds = Math.max(1, Math.ceil(this.magCapacity * 0.33)) * (shredder ? 2 : 1);
+    const roundsToUse = modeName === 'Burst' ? burstRounds : 1;
 
     if (this.currentMagazine < roundsToUse) {
       log(`${this.name} does not have enough rounds for ${modeName} fire (${roundsToUse} required).`);
@@ -795,8 +969,26 @@ class Weapon {
       return {hit: false, noLOS: true};
     }
 
-    const advantageState = modeName === 'Burst' ? 'disadvantage' : 'standard';
-    const result = rollAttack(advantageState, modifier, target.ac);
+    const category = getWeaponCategory(this);
+    const attachmentEffects = this.getAttachmentAttackEffects(distanceTiles);
+    let attackModifier = modifier + attachmentEffects.toHit;
+    if (hasPerk(attacker, 'MarksmansFocus') && category === 'sniper') {
+      attackModifier += 2;
+    }
+    if (attachmentEffects.toHit) {
+      log(`Attachments grant ${attachmentEffects.toHit >= 0 ? '+' : ''}${attachmentEffects.toHit} to the attack roll.`);
+    }
+
+    const burstHasDisadvantage = modeName === 'Burst'
+      && !(hasPerk(attacker, 'RecoilControl') && category === 'assault')
+      && !shredder;
+    let advantageState = 'standard';
+    if (shredder) advantageState = 'advantage';
+    if (burstHasDisadvantage || attachmentEffects.disadvantage) advantageState = 'disadvantage';
+    if (attachmentEffects.disadvantage) {
+      log('Magnified optic at point-blank range imposes Disadvantage.');
+    }
+    const result = rollAttack(advantageState, attackModifier, target.ac);
 
     if (this.owner && hasPerk(this.owner, 'ControlledTaps') && result.roll.chosen >= 15) {
       this.owner.ap = Math.min(4, this.owner.ap + 1);
@@ -804,9 +996,13 @@ class Weapon {
     }
 
     if (result.roll.chosen === 1) {
-      this.isJammed = true;
-      log(`${this.name} jams on a natural 1.`);
-      return {hit: false, jammed: true};
+      if (modeName === 'Burst' && this.db && this.db.immuneToBurstJams) {
+        log(`${this.name} is immune to burst-fire jams and keeps running.`);
+      } else {
+        this.isJammed = true;
+        log(`${this.name} jams on a natural 1.`);
+        return {hit: false, jammed: true};
+      }
     }
 
     if (!result.hit) {
@@ -814,33 +1010,108 @@ class Weapon {
       return {hit: false};
     }
 
-    const baseDamage = modeName === 'Burst' ? this.baseDamage * 1.5 : this.baseDamage;
-    const coverBonus = getCoverBonus(this.owner || player, target, this);
-    const physDR = (target.physDR || 0) + coverBonus;
-    const damage = calculateDamage(baseDamage, this.currentAmmoType, physDR, target.anomDR || 0);
+    let baseDamage = modeName === 'Burst' ? this.baseDamage * 1.5 : this.baseDamage;
+    const closeRange = tilesToCm(distanceTiles) <= 10;
+    if (category === 'shotgun' && hasPerk(attacker, 'Breacher') && closeRange) {
+      baseDamage += 4;
+      log('Breacher bonus applied: +4 shotgun damage at close range.');
+    }
+
+    const targetArmor = target.equippedArmor || null;
+    if (result.roll.chosen === 20) {
+      if (targetArmor && targetArmor.immuneToCrits) {
+        log(`${target.name}'s armor absorbs the critical hit.`);
+      } else {
+        baseDamage *= 2;
+        log('Critical hit! Damage doubled.');
+      }
+    }
+    if (this.currentAmmoType === 'ArmorPiercing' && targetArmor && targetArmor.halvesAPDamage) {
+      baseDamage *= 0.5;
+      log(`${target.name}'s armor halves armor-piercing damage.`);
+    }
+
+    const ignoresCover = this.hasAttachment('ThermalScope');
+    const coverBonus = ignoresCover ? 0 : getCoverBonus(attacker, target, this);
+    const physDR = getEffectivePhysDR(target, attacker) + coverBonus;
+    const damage = calculateDamage(baseDamage, this.currentAmmoType, physDR, 0, {
+      physDRBypass: this.getPhysDRBypass(distanceTiles),
+    });
     target.hp = Math.max(0, target.hp - damage);
 
     if (coverBonus > 0) {
       log('Cover applied: +20% Phys-DR');
     }
 
-     const isShotgun = this.currentAmmoType === '12g' || (this.db && this.db.ammoType === '12g');
-    if (isShotgun) {
-        const attacker = this.owner || player;
-        const closeBonus = (!isMeleeAttack(attacker, target, this) && distance(attacker, target) <= 4 && hasPerk(attacker, 'Breacher')) ? 4 : 0;
-        if (closeBonus > 0) {
-            log('Breacher bonus applied: +4 shotgun damage at close range.');
-            target.hp = Math.max(0, target.hp - closeBonus);
-        }
+    if (category === 'melee' && target.statusEffects) {
+      target.statusEffects.bleeding = true;
+      log(`${target.name} starts bleeding from the melee wound.`);
     }
+
+    if (category === 'shotgun' && hasPerk(attacker, 'StaggeringBlast') && closeRange) {
+      target.mp = Math.max(0, (target.mp || 0) - 2);
+      log('Staggering Blast drains 2 MP from the target.');
+    }
+
     log(`${this.name} hits ${target.name} for ${damage} damage using ${this.currentAmmoType} ammo.`);
-    log(`Damage calc: base ${baseDamage.toFixed(1)}, physDR ${physDR.toFixed(2)}, anomDR ${target.anomDR || 0} => ${damage}.`);
+    log(`Damage calc: base ${baseDamage.toFixed(1)}, physDR ${physDR.toFixed(2)} (bypass ${(this.getPhysDRBypass(distanceTiles) * 100).toFixed(0)}%) => ${damage}.`);
     log(`${target.name} HP is now ${target.hp}.`);
+
+    if (category === 'shotgun' && hasPerk(attacker, 'BuckshotSpread')) {
+      const splash = enemies.find((e) => e !== target && e.isAlive() && isAdjacent(e, target));
+      if (splash) {
+        const splashDamage = calculateDamage(baseDamage * 0.5, this.currentAmmoType, getEffectivePhysDR(splash, attacker), 0, {
+          physDRBypass: this.getPhysDRBypass(distanceTiles),
+        });
+        splash.hp = Math.max(0, splash.hp - splashDamage);
+        log(`Buckshot Spread also hits ${splash.name} for ${splashDamage} damage.`);
+      }
+    }
+
     if (!target.isAlive()) {
       log(`${target.name} has been defeated.`);
     }
 
     return {hit: true, damage};
+  }
+
+  // Under-barrel grenade launcher: explosive AoE that ignores personal armor plating.
+  fireGrenade(target) {
+    const attacker = this.owner || player;
+    const attachment = ATTACHMENT_DB.UBGL;
+    if (!this.hasAttachment('UBGL')) {
+      log(`${this.name} has no UBGL installed.`);
+      return { hit: false };
+    }
+    if (!attacker.removeItem || !attacker.hasItem('ubglGrenade')) {
+      log('No 40mm grenades left.');
+      return { hit: false, noAmmo: true };
+    }
+
+    attacker.removeItem('ubglGrenade', 1);
+    const radiusTiles = Math.max(1, Math.round(cmToTiles(attachment.aoeRadiusCm)));
+    const struck = enemies.filter((e) => e.isAlive() && distance(e, target) <= radiusTiles);
+    log(`${this.name} launches a 40mm grenade at (${target.x}, ${target.y}).`);
+    struck.forEach((victim) => {
+      const damage = calculateDamage(attachment.damage, 'Standard', getEffectivePhysDR(victim, attacker), 0, { physDRBypass: 0.5 });
+      victim.hp = Math.max(0, victim.hp - damage);
+      log(`Grenade blast hits ${victim.name} for ${damage} damage. HP is now ${victim.hp}.`);
+      if (!victim.isAlive()) log(`${victim.name} has been defeated.`);
+    });
+    return { hit: struck.length > 0, damage: attachment.damage, targets: struck };
+  }
+
+  // Mag-fed weapons refill the magazine; revolvers and break-actions load 2 rounds.
+  get isMagFed() {
+    if (!this.db) return true;
+    if (this.db.magFed === false) return false;
+    if (this.db.cylinderCapacity) return false;
+    const action = (this.db.actionType || '').toLowerCase();
+    return !(action.includes('revolver') || action.includes('break') || action.includes('tube') || action.includes('pump') || action.includes('bolt'));
+  }
+
+  get reloadApCost() {
+    return (this.db && this.db.reloadApCost) || 1;
   }
 
   reload() {
@@ -857,7 +1128,9 @@ class Weapon {
       return false;
     }
 
-    const needed = this.magCapacity - this.currentMagazine;
+    const needed = this.isMagFed
+      ? this.magCapacity - this.currentMagazine
+      : Math.min(2, this.magCapacity - this.currentMagazine);
     const toLoad = Math.min(needed, totalReserve);
     // consume global first
     let consumedFromGlobal = 0;
@@ -937,6 +1210,14 @@ class Player {
     this.exp = 0;
     this.activePerks = [];
     this.combatReloadFree = false;
+    this.radiation = 0; // 0-100 accumulated rads
+    this.mpSpentThisTurn = 0;
+    this.adrenalineUsedThisCombat = false;
+    this.artifactPhysDRBypass = 0;
+    this.artifactKillRefundAp = false;
+    this.artifactBleedReduction = 0;
+    this.artifactBleedImmune = false;
+    this.blackStarCharges = 0;
     this.hunger = 10; // 0-10 scale, depletes with movement/travel
     this.thirst = 10;
     this.tiredness = 10;
@@ -950,6 +1231,11 @@ class Player {
     });
     // equipped gear
     if (this._equippedWeapon && this._equippedWeapon.db && this._equippedWeapon.db.weightKg) weight += this._equippedWeapon.db.weightKg;
+    if (this._equippedWeapon && this._equippedWeapon.installedAttachments) {
+      this._equippedWeapon.installedAttachments.forEach((att) => {
+        weight += att.weightKg || 0;
+      });
+    }
     if (this._equippedArmor && this._equippedArmor.weightKg) weight += this._equippedArmor.weightKg;
     if (this.artifactSlots && this.artifactSlots.length) {
       this.artifactSlots.forEach((artifactId) => {
@@ -967,12 +1253,18 @@ class Player {
     return this.hunger <= 0 || this.thirst <= 0 || this.tiredness <= 0;
   }
 
+  get perkSlots() {
+    return PERK_SLOTS_BY_RANK[this.rank] || 0;
+  }
+
   applyCarryEffects() {
     const baseCap = hasPerk(this, 'PackMule') ? 50 : this.inventory.carryCapacityBase;
     const totalCap = baseCap + (this.carryCapacityBonus || 0) + (this.artifactCarryBonus || 0);
     this.calculateCarryWeight();
     const baseMaxMP = ((this._equippedArmor && this._equippedArmor.mp) || 4) + (this.artifactMpBonus || 0);
-    const weaponClamp = (this._equippedWeapon && this._equippedWeapon.db && this._equippedWeapon.db.maxMpWhileHeld) ? this._equippedWeapon.db.maxMpWhileHeld : baseMaxMP;
+    const heavyWeapon = this._equippedWeapon && this._equippedWeapon.db && this._equippedWeapon.db.maxMpWhileHeld;
+    const ignoresHeavyPenalty = hasPerk(this, 'WalkingTank') || hasArmorMod('AdvancedHydraulics');
+    const weaponClamp = (heavyWeapon && !ignoresHeavyPenalty) ? this._equippedWeapon.db.maxMpWhileHeld : baseMaxMP;
     const isStarving = this.isDepleted();
     if (this.currentCarryWeight > totalCap) {
       // overweight: halve base max MP once (doubled penalty while starving)
@@ -992,7 +1284,15 @@ class Player {
     let mpBonusAdd = 0;
     let apBonusAdd = 0;
     let anomalyAvoidanceAdd = 0;
+    let physDRBonusAdd = 0;
+    let anomDRBonusAdd = 0;
+    let physDRBypassAdd = 0;
+    let bleedReductionAdd = 0;
     this.artifactAutoPassAnomalies = false;
+    this.artifactKillRefundAp = false;
+    this.artifactBleedImmune = false;
+    this.artifactMaxHpPenalty = 0;
+    this.hasBlackStar = false;
 
     const hasArtifactHandlerPerk = hasPerk(this, 'ArtifactHandler');
 
@@ -1012,10 +1312,22 @@ class Player {
         if (art.apBonus) apBonusAdd += art.apBonus;
         if (art.anomalyAvoidanceBonus) anomalyAvoidanceAdd += art.anomalyAvoidanceBonus;
         if (art.passAllAnomalies) this.artifactAutoPassAnomalies = true;
-        if (art.immuneBleed) this.statusEffects.bleeding = false;
-        if (art.maxHpPenalty) this.maxHp = Math.max(50, 100 - art.maxHpPenalty);
+        if (art.physDRBonus) physDRBonusAdd += art.physDRBonus;
+        if (art.anomDRBonus) anomDRBonusAdd += art.anomDRBonus;
+        if (art.bypassPhysDR) physDRBypassAdd += art.bypassPhysDR;
+        if (art.bleedReduction) bleedReductionAdd += art.bleedReduction;
+        if (art.killRefundAp) this.artifactKillRefundAp = true;
+        if (art.immuneBleed) {
+          this.artifactBleedImmune = true;
+          this.statusEffects.bleeding = false;
+        }
+        if (art.maxHpPenalty) this.artifactMaxHpPenalty += art.maxHpPenalty;
+        if (artifactId === 'theBlackStar') this.hasBlackStar = true;
       });
     }
+
+    this.maxHp = Math.max(50, 100 - this.artifactMaxHpPenalty);
+    if (this.permHP > this.maxHp) this.permHP = this.maxHp;
 
     this.artifactAnomPenalty = totalAnomPenalty;
     this.artifactCarryBonus = carryBonus;
@@ -1023,6 +1335,15 @@ class Player {
     this.artifactMpBonus = mpBonusAdd;
     this.artifactApBonus = apBonusAdd;
     this.artifactAvoidanceBonus = anomalyAvoidanceAdd;
+    this.artifactPhysDRBonus = physDRBonusAdd;
+    this.artifactAnomDRBonus = anomDRBonusAdd;
+    this.artifactPhysDRBypass = physDRBypassAdd;
+    this.artifactBleedReduction = bleedReductionAdd;
+    if (!this.hasBlackStar) this.blackStarCharges = 0;
+
+    if (this.equippedArmor && typeof applyArmorModsForPlayer === 'function') {
+      applyArmorModsForPlayer();
+    }
   }
 
   addItem(item) {
@@ -1094,11 +1415,34 @@ class Player {
     this.permHP = Math.min(this.maxHp, (this.permHP || 0) + amount);
   }
 
+  // Temporary HP does not stack: a new source only replaces a weaker one,
+  // and always refreshes the duration.
   applyTemporaryHP(amount) {
     if (amount <= 0) return;
     const maxTemp = Math.max(0, this.maxHp - (this.permHP || 0));
     this.tempHP = Math.min(maxTemp, Math.max(this.tempHP, amount));
-    this.tempHPDuration = 4;
+    this.tempHPDuration = hasPerk(this, 'IronWill') ? 8 : 4;
+  }
+
+  isAlive() {
+    return this.hp > 0;
+  }
+
+  hasItem(itemId) {
+    return this.inventory.items.some((item) => item.id === itemId && item.qty > 0);
+  }
+
+  purgeRadiation(percent) {
+    if (!percent) return 0;
+    const removed = percent >= 100 ? this.radiation : Math.ceil(this.radiation * (percent / 100));
+    this.radiation = Math.max(0, this.radiation - removed);
+    this.statusEffects.irradiated = this.radiation > 0;
+    return removed;
+  }
+
+  addRadiation(amount) {
+    this.radiation = Math.min(100, this.radiation + amount);
+    this.statusEffects.irradiated = this.radiation > 0;
   }
 
   get statusText() {
@@ -1139,6 +1483,7 @@ class Player {
       return;
     }
 
+    this.mpSpentThisTurn += 1;
     this.hunger = Math.max(0, this.hunger - HUNGER_PER_TILE);
     this.thirst = Math.max(0, this.thirst - THIRST_PER_TILE);
     this.tiredness = Math.max(0, this.tiredness - TIREDNESS_PER_TILE);
@@ -1165,8 +1510,31 @@ class Player {
 
     fireMode = fireMode || getSelectedFireMode();
     const isStarving = this.isDepleted();
-    const apCost = (fireMode === 'Burst' ? 3 : 2) + (isStarving ? 1 : 0);
-    const roundsToUse = fireMode === 'Burst' ? Math.max(1, Math.ceil(weapon.magCapacity * 0.33)) : 1;
+    const category = getWeaponCategory(weapon);
+    const distanceTiles = distance(this, target);
+
+    if (fireMode === 'UBGL') {
+      this.fireUnderbarrelGrenade(target);
+      return;
+    }
+
+    let apCost;
+    if (category === 'melee') {
+      apCost = hasPerk(this, 'BladeDancer') ? 1 : 2;
+    } else if (fireMode === 'Burst') {
+      apCost = (weapon.db && weapon.db.burstFireApCost) || 3;
+      if (hasPerk(this, 'BulletHose') && category === 'smg' && tilesToCm(distanceTiles) <= 10) apCost = 2;
+    } else {
+      apCost = 2;
+    }
+    apCost += isStarving ? 1 : 0;
+    if (this.hasBlackStar && this.blackStarCharges <= 0) {
+      apCost += 1;
+    }
+    const shredder = fireMode === 'Burst' && hasPerk(this, 'Shredder') && category === 'heavy';
+    const roundsToUse = fireMode === 'Burst'
+      ? Math.max(1, Math.ceil(weapon.magCapacity * 0.33)) * (shredder ? 2 : 1)
+      : 1;
 
     if (weapon.isJammed) {
       log('Weapon is jammed. Clear jam before attacking.');
@@ -1193,8 +1561,17 @@ class Player {
     const targetWasAlive = target.isAlive();
     const result = weapon.fire(target, fireMode, this.agilityMod);
 
+    if (!weapon.isSilenced) {
+      tickAmbientSpawns();
+    }
+
+    if (result.hit && hasPerk(this, 'HitAndRun') && category === 'smg') {
+      this.mp = Math.min(this.maxMP, this.mp + 1);
+      log('Hit and Run grants 1 free MP.');
+    }
+
     if (targetWasAlive && !target.isAlive()) {
-      this.awardKillExp(target);
+      this.registerKill(target);
     }
 
     if (result.jammed) {
@@ -1203,6 +1580,61 @@ class Player {
 
     updateUI();
     render();
+  }
+
+  fireUnderbarrelGrenade(target) {
+    const weapon = this.equippedWeapon;
+    if (!weapon || !weapon.hasAttachment('UBGL')) {
+      log('No under-barrel grenade launcher installed.');
+      return;
+    }
+    const apCost = ATTACHMENT_DB.UBGL.apCost + (this.isDepleted() ? 1 : 0);
+    if (this.ap < apCost) {
+      log(`Not enough AP to fire the UBGL. ${apCost} AP required.`);
+      return;
+    }
+    const victims = enemies.filter((e) => e.isAlive());
+    const result = weapon.fireGrenade(target);
+    if (result.noAmmo) return;
+    this.ap -= apCost;
+    tickAmbientSpawns();
+    victims.forEach((victim) => {
+      if (!victim.isAlive()) this.registerKill(victim);
+    });
+    updateUI();
+    render();
+  }
+
+  // Sprint: trade AP for extra movement.
+  sprint() {
+    if (gameState.currentTurn !== 'player') {
+      log('Cannot sprint outside your turn.');
+      return;
+    }
+    const apCost = 2 + (this.isDepleted() ? 1 : 0);
+    if (this.ap < apCost) {
+      log(`Not enough AP to sprint. ${apCost} AP required.`);
+      return;
+    }
+    const gained = hasPerk(this, 'Sprinter') ? 6 : 4;
+    this.ap -= apCost;
+    this.mp += gained;
+    log(`Player sprints for ${apCost} AP and gains ${gained} MP.`);
+    updateUI();
+  }
+
+  registerKill(target) {
+    this.awardKillExp(target);
+    if (this.artifactKillRefundAp) {
+      this.ap += 1;
+      log('The Black Star drinks the kill and refunds 1 AP.');
+    }
+    if (this.hasBlackStar) {
+      this.blackStarCharges = Math.max(0, this.blackStarCharges - 1);
+      if (this.blackStarCharges <= 0) {
+        log('The Black Star hungers. Weapons cost +1 AP until it is fed.');
+      }
+    }
   }
 
   awardKillExp(target) {
@@ -1226,15 +1658,22 @@ class Player {
       return;
     }
 
-    if (this.ap < 1) {
-      log('Not enough AP to reload.');
+    const weapon = this.equippedWeapon;
+    const freeReload = hasPerk(this, 'QuickHands') && !this.combatReloadFree;
+    const apCost = freeReload ? 0 : weapon.reloadApCost;
+
+    if (this.ap < apCost) {
+      log(`Not enough AP to reload. ${apCost} AP required.`);
       return;
     }
 
-    const weapon = this.equippedWeapon;
     const reloaded = weapon.reload();
     if (reloaded) {
-      this.ap -= 1;
+      this.ap -= apCost;
+      if (freeReload) {
+        this.combatReloadFree = true;
+        log('Quick Hands: first reload of the fight is free.');
+      }
     }
 
     updateUI();
@@ -1246,7 +1685,8 @@ class Player {
       return;
     }
 
-    if (this.ap < 1) {
+    const apCost = hasPerk(this, 'Gunsmith') ? 0 : 1;
+    if (this.ap < apCost) {
       log('Not enough AP to clear jam.');
       return;
     }
@@ -1254,7 +1694,7 @@ class Player {
     const weapon = this.equippedWeapon;
     const cleared = weapon.clearJam();
     if (cleared) {
-      this.ap -= 1;
+      this.ap -= apCost;
       updateUI();
     }
   }
@@ -1357,9 +1797,9 @@ class Mutant {
     const result = rollAttack(advantage ? 'advantage' : 'standard', attackMod, target.ac);
 
     if (result.hit) {
-      const damage = this.attackDamage;
+      const damage = calculateDamage(this.attackDamage, 'Standard', getEffectivePhysDR(target, this), 0);
       target.hp = Math.max(0, target.hp - damage);
-      log(`${this.name} hits Player for ${damage} damage. Player HP is now ${target.hp}.`);
+      log(`${this.name} hits Player for ${damage} damage after armor. Player HP is now ${target.hp}.`);
       if (target === player && Math.random() < this.throatLacerationChance) {
         player.statusEffects.bleeding = true;
         log('Player suffers a throat laceration and begins bleeding.');
@@ -1392,11 +1832,12 @@ class HumanEnemy extends Mutant {
     this.equippedArmor = null;
     if (weaponDb) this.equipWeaponFromDb(weaponDb);
     if (armorDb) this.equipArmorFromDb(armorDb);
-    // baseline HP 100 scaled by armor DRs
-    const phys = (this.physDR || 0);
-    const anom = (this.anomDR || 0);
-    this.maxHp = Math.max(1, Math.ceil(100 * (1 + phys + anom)));
+    // Every human has a flat 100 HP baseline; durability comes from the
+    // Phys-DR/Anom-DR of their armor, artifacts and attachments instead.
+    this.maxHp = 100;
     this.hp = this.maxHp;
+    this.statusEffects = { bleeding: false, toxicBleed: false, prone: false };
+    this.applyRankGear();
     this.ac = 10 + Math.max(0, this.d20Mod);
     this.state = 'normal'; // normal | fleeing
   }
@@ -1408,6 +1849,7 @@ class HumanEnemy extends Mutant {
     w.db = db;
     w.owner = this;
     w.rangeTiles = parseRangeToTiles(db.range);
+    applyPreAttachedAttachments(w);
     this.equippedWeapon = w;
   }
 
@@ -1418,11 +1860,29 @@ class HumanEnemy extends Mutant {
     this.maxMP = db.mp || this.mp || 4;
   }
 
+  // Higher-rank humans field better gear, which is where their durability
+  // comes from: armor plating mods and, at the top ranks, an artifact.
+  applyRankGear() {
+    this.armorMods = { slotA: null, slotB: null };
+    const rankIndex = RANK_PROGRESSION.findIndex((entry) => entry.rank === this.rank);
+    if (rankIndex >= 3) this.armorMods.slotA = 'KevlarWeave';
+    if (rankIndex >= 4) this.armorMods.slotB = 'CeramicPlates';
+    if (rankIndex >= 5) {
+      // Top-rank humans carry a defensive artifact.
+      this.physDR = Math.min(MAX_DR, (this.physDR || 0) + 0.05);
+      this.anomDR = Math.min(MAX_DR, (this.anomDR || 0) + 0.05);
+    }
+    if (rankIndex >= 3 && this.equippedWeapon && !this.equippedWeapon.attachments[1]) {
+      this.equippedWeapon.installAttachment(1, rankIndex >= 4 ? 'Scope4x' : 'RedDot');
+    }
+  }
+
   isFleeing() {
     return this.state === 'fleeing';
   }
 
   checkMorale(player) {
+    if (this.rankData.neverFlees) return;
     const thresholdHp = Math.ceil(this.maxHp * (this.moraleHPPercent / 100));
     if (this.hp <= thresholdHp && !this.isFleeing()) {
       this.state = 'fleeing';
@@ -1479,6 +1939,32 @@ const enemies = [createMutantFromDb(MUTANT_DB.tier1.BlindMaw, 10, 10)];
 function createMutantFromDb(dbEntry, x, y) {
   if (!dbEntry) return new Mutant('Mutant', x, y);
   return new Mutant(dbEntry.name, x, y, dbEntry);
+}
+
+// Weapons that ship with factory optics or suppressors start with them installed.
+const PRE_ATTACHED_NAME_TO_ID = {
+  'Suppressor': 'Suppressor',
+  'Red Dot': 'RedDot',
+  'Red Dot Sight': 'RedDot',
+  '4x Scope': 'Scope4x',
+  '8x Scope': 'Scope8x',
+  'Thermal Scope': 'ThermalScope',
+  'Laser': 'LaserSight',
+  'Laser Sight': 'LaserSight',
+  'UBGL': 'UBGL',
+};
+
+function applyPreAttachedAttachments(weapon) {
+  if (!weapon || !weapon.db) return;
+  if (weapon.db.innateSuppressor) weapon.installAttachment(0, 'Suppressor');
+  const preAttached = weapon.db.preAttached || [];
+  preAttached.forEach((label, index) => {
+    const id = PRE_ATTACHED_NAME_TO_ID[label];
+    if (!id) return;
+    const slot = weapon.attachments[0] ? 1 : 0;
+    if (weapon.attachments[slot]) return;
+    weapon.installAttachment(slot, id);
+  });
 }
 
 function pickRandomMutantByTier(minTier, maxTier) {
@@ -1580,6 +2066,8 @@ function tickAmbientSpawns() {
 
 // Encounter generation according to d20 roll rules
 function generateEncounter(factionName, centerX = 8, centerY = 8, overrideCount = null, spawnBossOverride = false, tierOverride = null) {
+  player.combatReloadFree = false;
+  player.adrenalineUsedThisCombat = false;
   const roll = rollD20().chosen;
   let count = overrideCount !== null ? overrideCount : 3;
 
@@ -1671,6 +2159,7 @@ function generateEncounter(factionName, centerX = 8, centerY = 8, overrideCount 
 function updateUI() {
   const weapon = player && player.equippedWeapon;
   renderArtifactSlots();
+  renderPerksPanel();
   const foodEl = document.getElementById('foodValue');
   if (foodEl) foodEl.textContent = player.hunger.toFixed(1);
   const thirstEl = document.getElementById('thirstValue');
@@ -1687,6 +2176,8 @@ function updateUI() {
   if (tempHpEl) tempHpEl.textContent = player.tempHP;
   const statusEl = document.getElementById('statusValue');
   if (statusEl) statusEl.textContent = player.statusText;
+  const radiationEl = document.getElementById('radiationValue');
+  if (radiationEl) radiationEl.textContent = player.radiation;
   const combatStatusEl = document.getElementById('combatStatusValue');
   if (combatStatusEl) combatStatusEl.textContent = player.statusText;
   const combatPermHP = document.getElementById('combatPermHPValue');
@@ -1757,6 +2248,9 @@ function updateUI() {
       (player && player.ap < 1) ||
       !(weapon && weapon.isJammed)
     );
+  }
+  if (sprintButton) {
+    sprintButton.disabled = gameState.currentTurn !== 'player' || (player && player.ap < 2);
   }
 }
 
@@ -1847,14 +2341,12 @@ function populateEquipmentPanel() {
     });
   }
 
-  ['Standard','HollowPoint','ArmorPiercing'].forEach((t) => {
+  ['Standard','HollowPoint','ArmorPiercing','Dart'].forEach((t) => {
     const o1 = document.createElement('option'); o1.value = t; o1.textContent = t; if (ammoP) ammoP.appendChild(o1);
     const o2 = document.createElement('option'); o2.value = t; o2.textContent = t; if (ammoS) ammoS.appendChild(o2);
   });
-  ['Single','Burst','Auto'].forEach((m)=>{
-    const o1=document.createElement('option'); o1.value=m; o1.textContent=m; if (fireP) fireP.appendChild(o1);
-    const o2=document.createElement('option'); o2.value=m; o2.textContent=m; if (fireS) fireS.appendChild(o2);
-  });
+  populateFireModeOptions();
+  populateAttachmentSlots();
 
   if (bodySuit) bodySuit.addEventListener('change', (e)=> { equipItem('armor', e.target.value); updateArmorModSlotVisibility(); });
   if (primary) primary.addEventListener('change', (e)=> equipItem('weapon', e.target.value));
@@ -1877,12 +2369,175 @@ function populateEquipmentPanel() {
   updateArmorModSlotVisibility();
 }
 
+// Fire modes depend on the weapon: single-shot weapons cannot burst, and the
+// UBGL mode only appears when a grenade launcher is attached.
+function populateFireModeOptions() {
+  const weapon = player && player.equippedWeapon;
+  const modes = ['Single'];
+  if (!weapon || weapon.magCapacity >= 3) modes.push('Burst');
+  if (weapon && weapon.hasAttachment('UBGL')) modes.push('UBGL');
+
+  [['fireModePrimary', true], ['fireModeSecondary', false]].forEach(([id, isPrimary]) => {
+    const select = document.getElementById(id);
+    if (!select) return;
+    const previous = select.value;
+    select.innerHTML = '';
+    modes.forEach((mode) => {
+      const option = document.createElement('option');
+      option.value = mode;
+      option.textContent = mode;
+      select.appendChild(option);
+    });
+    if (modes.includes(previous)) select.value = previous;
+    else if (isPrimary && weapon) weapon.fireMode = select.value;
+  });
+}
+
+// Two attachment slots per weapon, chosen from ATTACHMENT_DB.
+function populateAttachmentSlots() {
+  const container = document.getElementById('weaponAttachments');
+  if (!container) return;
+  container.innerHTML = '';
+  const weapon = player && player.equippedWeapon;
+  const title = document.createElement('div');
+  title.textContent = weapon ? `Attachments (2 slots) - ${weapon.name}` : 'Attachments: no weapon equipped';
+  container.appendChild(title);
+  if (!weapon) return;
+
+  [0, 1].forEach((slotIndex) => {
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.alignItems = 'center';
+    row.style.gap = '6px';
+    row.style.marginTop = '4px';
+    const label = document.createElement('label');
+    label.textContent = `Slot ${slotIndex + 1}`;
+    const select = document.createElement('select');
+    const none = document.createElement('option');
+    none.value = 'none';
+    none.textContent = 'None';
+    select.appendChild(none);
+    Object.keys(ATTACHMENT_DB).forEach((id) => {
+      const owned = player.hasItem(id) || weapon.hasAttachment(id);
+      if (!owned) return;
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = ATTACHMENT_DB[id].name;
+      select.appendChild(option);
+    });
+    select.value = weapon.attachments[slotIndex] || 'none';
+    select.addEventListener('change', (event) => handleAttachmentChange(slotIndex, event.target.value));
+    row.appendChild(label);
+    row.appendChild(select);
+    const description = document.createElement('span');
+    description.style.fontSize = '0.9rem';
+    const installed = weapon.attachments[slotIndex] && ATTACHMENT_DB[weapon.attachments[slotIndex]];
+    description.textContent = installed ? installed.description : '';
+    row.appendChild(description);
+    container.appendChild(row);
+  });
+}
+
+function handleAttachmentChange(slotIndex, attachmentId) {
+  const weapon = player && player.equippedWeapon;
+  if (!weapon) return;
+  const id = attachmentId === 'none' ? null : attachmentId;
+  const inCombat = gameMode === 'TACTICAL' && gameState.currentTurn === 'player';
+  const apCost = hasPerk(player, 'FieldTechnician') ? 0 : 1;
+  if (inCombat && player.ap < apCost) {
+    log('Not enough AP to swap attachments.');
+    populateAttachmentSlots();
+    return;
+  }
+  if (id && !player.hasItem(id)) {
+    log(`You do not own a ${ATTACHMENT_DB[id].name}. Buy one from the trader first.`);
+    populateAttachmentSlots();
+    return;
+  }
+  const removed = weapon.attachments[slotIndex];
+  if (!weapon.installAttachment(slotIndex, id)) {
+    populateAttachmentSlots();
+    return;
+  }
+  if (removed) {
+    const def = ATTACHMENT_DB[removed];
+    player.addItem({ id: removed, name: def.name, weightKg: def.weightKg || 0, qty: 1, type: 'attachment', price: def.price });
+  }
+  if (id) player.removeItem(id, 1);
+  if (inCombat && apCost > 0) player.ap -= apCost;
+  log(id ? `Installed ${ATTACHMENT_DB[id].name} on ${weapon.name}.` : `Removed the attachment from slot ${slotIndex + 1}.`);
+  populateAttachmentSlots();
+  populateFireModeOptions();
+  player.applyCarryEffects();
+  updateUI();
+}
+
+// Perk slots unlock with stalker rank; each slot picks one perk from PERK_DB.
+function renderPerksPanel() {
+  const container = document.getElementById('perksList');
+  if (!container) return;
+  container.innerHTML = '';
+  const slots = player.perkSlots;
+  const header = document.createElement('div');
+  header.textContent = `Perk slots: ${player.activePerks.length}/${slots} (rank ${player.rank})`;
+  container.appendChild(header);
+
+  if (slots === 0) {
+    const note = document.createElement('div');
+    note.textContent = 'Reach Experienced rank to unlock your first perk slot.';
+    container.appendChild(note);
+    return;
+  }
+
+  for (let slotIndex = 0; slotIndex < slots; slotIndex += 1) {
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.flexDirection = 'column';
+    const select = document.createElement('select');
+    const none = document.createElement('option');
+    none.value = 'none';
+    none.textContent = `Slot ${slotIndex + 1}: empty`;
+    select.appendChild(none);
+    Object.keys(PERK_DB).forEach((id) => {
+      const perk = PERK_DB[id];
+      const takenElsewhere = player.activePerks.includes(id) && player.activePerks[slotIndex] !== id;
+      if (takenElsewhere) return;
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = `${perk.category}: ${perk.name}${perk.simulated === false ? ' (not simulated)' : ''}`;
+      select.appendChild(option);
+    });
+    select.value = player.activePerks[slotIndex] || 'none';
+    select.addEventListener('change', (event) => handlePerkChange(slotIndex, event.target.value));
+    const description = document.createElement('span');
+    description.style.fontSize = '0.9rem';
+    const chosen = PERK_DB[player.activePerks[slotIndex]];
+    description.textContent = chosen ? chosen.description : '';
+    row.appendChild(select);
+    row.appendChild(description);
+    container.appendChild(row);
+  }
+}
+
+function handlePerkChange(slotIndex, perkId) {
+  const id = perkId === 'none' ? null : perkId;
+  const next = player.activePerks.slice();
+  while (next.length < player.perkSlots) next.push(null);
+  next[slotIndex] = id;
+  player.activePerks = next.filter(Boolean);
+  if (id) log(`Perk selected: ${PERK_DB[id].name}.`);
+  player.applyArtifactStatBonuses();
+  player.applyCarryEffects();
+  renderPerksPanel();
+  updateUI();
+}
+
 function populateStashPanel() {
   // ammo manager
   const ammoMgr = document.getElementById('ammoManager');
   if (!ammoMgr) return;
   ammoMgr.innerHTML = '';
-  const types = ['Standard','HollowPoint','ArmorPiercing'];
+  const types = ['Standard','HollowPoint','ArmorPiercing','Dart'];
   types.forEach((t)=>{
     const row = document.createElement('div'); row.style.display='flex'; row.style.alignItems='center'; row.style.gap='8px'; row.style.marginBottom='6px';
     const label = document.createElement('div'); label.textContent = t + ':'; label.style.width='90px';
@@ -1947,42 +2602,63 @@ function useConsumable(itemId) {
     return;
   }
   const item = player.inventory.items[inventoryIndex];
-  const apCost = definition.apCost || 2;
-  if (gameMode === 'TACTICAL' && gameState.currentTurn === 'player' && player.ap < apCost) {
+  const isMedical = !!(definition.healingTemp || definition.healingPermanent || definition.cureBleeding || definition.radiationPurgePercent);
+  let apCost = definition.apCost || 2;
+  if (isMedical && (hasPerk(player, 'CombatMedic') || hasArmorMod('AutoInjector'))) {
+    apCost = 1;
+  }
+  const spendsAp = gameMode === 'TACTICAL' && gameState.currentTurn === 'player';
+  if (spendsAp && player.ap < apCost) {
     log(`Not enough AP to use ${definition.name}.`);
     return;
   }
-  if (gameMode === 'TACTICAL' && gameState.currentTurn === 'player') {
+  if (spendsAp) {
     player.ap = Math.max(0, player.ap - apCost);
     log(`${definition.name} used for ${apCost} AP.`);
   }
+  const medicBonus = isMedical && hasPerk(player, 'CombatMedic') ? 20 : 0;
   if (definition.healingPermanent) {
-    player.healPermanent(definition.healingPermanent);
-    log(`Restored ${definition.healingPermanent} permanent HP.`);
+    const amount = definition.healingPermanent + medicBonus;
+    player.healPermanent(amount);
+    log(`Restored ${amount} permanent HP.`);
   }
   if (definition.healingTemp) {
-    player.applyTemporaryHP(definition.healingTemp);
-    log(`Gained ${definition.healingTemp} temporary HP for 4 turns.`);
+    const amount = definition.healingTemp + medicBonus;
+    const before = player.tempHP;
+    player.applyTemporaryHP(amount);
+    if (player.tempHP <= before && before > 0) {
+      log(`Existing ${before} temporary HP is stronger. Only the duration was refreshed.`);
+    } else {
+      log(`Gained ${player.tempHP} temporary HP for ${player.tempHPDuration} turns.`);
+    }
   }
   if (definition.mpRestore) {
     player.mp = Math.min(player.maxMP, player.mp + definition.mpRestore);
     log(`Restored ${definition.mpRestore} MP.`);
   }
   if (definition.cureBleeding) {
-    if (player.statusEffects.bleeding) {
+    if (player.statusEffects.bleeding || player.statusEffects.toxicBleed) {
       player.statusEffects.bleeding = false;
+      player.statusEffects.toxicBleed = false;
       log('Bleeding has been stopped.');
     } else {
       log('No bleeding to treat.');
     }
   }
-  if (definition.cureRadiation) {
-    if (player.statusEffects.irradiated) {
-      player.statusEffects.irradiated = false;
-      log('Irradiation has been removed.');
-    } else {
-      log('No radiation to treat.');
-    }
+  if (definition.radiationPurgePercent) {
+    const removed = player.purgeRadiation(definition.radiationPurgePercent);
+    if (removed > 0) log(`Purged ${removed} rads. Radiation is now ${player.radiation}.`);
+    else log('No radiation to treat.');
+  }
+  if (definition.removesHunger) {
+    const restore = hasPerk(player, 'IronStomach') ? 10 : 5;
+    player.hunger = Math.min(10, player.hunger + restore);
+    player.thirst = Math.min(10, player.thirst + restore / 2);
+    log(`Food restores ${restore} hunger.`);
+  }
+  if (player.hasBlackStar && (definition.healingPermanent || definition.healingTemp)) {
+    player.blackStarCharges += 1;
+    log('The Black Star feeds on the fresh blood and settles.');
   }
   item.qty -= 1;
   if (item.qty <= 0) {
@@ -2018,7 +2694,7 @@ function renderArtifactSlots() {
   if (!slotManagerDiv || !beltSlotCountSpan) return;
 
   const maxBeltSlots = (player.equippedArmor && typeof player.equippedArmor.beltSlots === 'number')
-    ? player.equippedArmor.beltSlots
+    ? player.equippedArmor.beltSlots + (player.beltSlotBonus || 0)
     : 1;
   beltSlotCountSpan.textContent = maxBeltSlots;
 
@@ -2119,7 +2795,7 @@ function equipArtifact(inventoryIndex, beltSlotIndex) {
   }
 
   const maxBeltSlots = (player.equippedArmor && typeof player.equippedArmor.beltSlots === 'number')
-    ? player.equippedArmor.beltSlots
+    ? player.equippedArmor.beltSlots + (player.beltSlotBonus || 0)
     : 1;
   if (beltSlotIndex >= maxBeltSlots) {
     log('Your current armor does not have enough belt slots unlocked.');
@@ -2142,29 +2818,32 @@ function equipArtifact(inventoryIndex, beltSlotIndex) {
   updateUI();
 }
 
+// Recomputes the player's unconditional DR from armor and artifacts.
+// Conditional mods (mutant-only plating, anomaly-type shielding) are resolved
+// at damage time by getEffectivePhysDR / getEffectiveAnomDR.
 function applyArmorModsForPlayer() {
   if (!player.equippedArmor) return;
-  player.physDR = player.equippedArmor.physDR || 0;
-  player.anomDR = player.equippedArmor.anomDR || 0;
+  player.physDR = (player.equippedArmor.physDR || 0) + (player.artifactPhysDRBonus || 0);
+  player.anomDR = (player.equippedArmor.anomDR || 0) + (player.artifactAnomDRBonus || 0) + (player.artifactAnomPenalty || 0);
+  player.anomDR = Math.max(0, player.anomDR);
   let mpModifier = 0;
   let beltBonus = 0;
   let modCarryBonus = 0;
+  let cancelsHeavyMpPenalty = false;
   if (player.armorMods) {
     Object.values(player.armorMods).forEach((modId) => {
       if (!modId) return;
       const mod = ARMOR_MOD_DB[modId];
       if (!mod) return;
-      if (typeof mod.physDRPercentAdd === 'number') player.physDR += player.equippedArmor.physDR * mod.physDRPercentAdd;
-      if (typeof mod.anomDRPercentAdd === 'number') player.anomDR += player.equippedArmor.anomDR * mod.anomDRPercentAdd;
       if (typeof mod.mpModifier === 'number') mpModifier += mod.mpModifier;
       if (typeof mod.beltSlotBonus === 'number') beltBonus += mod.beltSlotBonus;
       if (typeof mod.carryCapacityBonus === 'number') modCarryBonus += mod.carryCapacityBonus;
+      if (modId === 'AdvancedHydraulics') cancelsHeavyMpPenalty = true;
     });
   }
+  if (cancelsHeavyMpPenalty && mpModifier < 0) mpModifier = 0;
   player.maxMP = Math.max(2, ((player.equippedArmor.mp || 4) + mpModifier));
-  if (player.equippedArmor) {
-    player.equippedArmor.beltSlots = (player.equippedArmor.beltSlots || 0) + beltBonus;
-  }
+  player.beltSlotBonus = beltBonus;
   const backpackBonuses = {
     none: 0,
     backpack_small: 10,
@@ -2269,19 +2948,22 @@ function equipItem(type, value) {
     // attach DB metadata so weapon behaviors (ignorePhysDRPercent, maxMpWhileHeld, etc.) are honored
     weapon.db = db;
     weapon.rangeTiles = parseRangeToTiles(db.range);
+    applyPreAttachedAttachments(weapon);
     player.equippedWeapon = weapon;
     log(`Equipped weapon: ${weapon.name} (range ${weapon.rangeTiles} tiles).`);
     // apply any MP constraints that this weapon imposes
     applyMpConstraintsAfterEquip();
     if (player && typeof player.applyCarryEffects === 'function') player.applyCarryEffects();
+    populateAttachmentSlots();
+    populateFireModeOptions();
   }
 
   if (type === 'armor') {
     const db = ARMOR_DB[group] && ARMOR_DB[group][key];
     if (!db) return;
     player.equippedArmor = db;
-    player.physDR = db.physDR || 0;
-    player.anomDR = db.anomDR || 0;
+    player.physDR = (db.physDR || 0) + (player.artifactPhysDRBonus || 0);
+    player.anomDR = Math.max(0, (db.anomDR || 0) + (player.artifactAnomDRBonus || 0) + (player.artifactAnomPenalty || 0));
     // base max MP comes from armor
     player.maxMP = db.mp || 4;
 
@@ -2592,6 +3274,12 @@ clearJamButton.addEventListener('click', () => {
   updateUI();
 });
 
+if (sprintButton) {
+  sprintButton.addEventListener('click', () => {
+    player.sprint();
+  });
+}
+
 canvas.addEventListener('click', (event) => {
   const rect = canvas.getBoundingClientRect();
   const clickX = event.clientX - rect.left;
@@ -2640,10 +3328,27 @@ if (interactButton) {
   });
 }
 
+// The shop is generated from the databases so prices and weights stay in sync.
 const SHOP_ITEMS = [
-  { id: 'basicMedkit', name: 'Basic Medkit', price: 100, weightKg: 1.0, type: 'consumable' },
-  { id: 'mre', name: 'MRE (Food)', price: 50, weightKg: 0.5, type: 'consumable' },
+  ...Object.keys(CONSUMABLES_DB).map((id) => ({
+    id,
+    name: CONSUMABLES_DB[id].name,
+    price: CONSUMABLES_DB[id].price || 100,
+    weightKg: CONSUMABLES_DB[id].weightKg || 0.5,
+    type: 'consumable',
+  })),
   { id: 'ammo_standard', name: 'Ammo Box (Standard) x30', price: 150, weightKg: 1.0, type: 'ammo', ammoType: 'Standard', rounds: 30 },
+  { id: 'ammo_hollowpoint', name: 'Ammo Box (Hollow Point) x30', price: 300, weightKg: 1.0, type: 'ammo', ammoType: 'HollowPoint', rounds: 30 },
+  { id: 'ammo_armorpiercing', name: 'Ammo Box (Armor Piercing) x30', price: 450, weightKg: 1.0, type: 'ammo', ammoType: 'ArmorPiercing', rounds: 30 },
+  { id: 'ammo_dart', name: 'Ammo Box (Dart) x30', price: 600, weightKg: 1.0, type: 'ammo', ammoType: 'Dart', rounds: 30 },
+  { id: 'ubglGrenade', name: '40mm Grenade', price: 400, weightKg: 0.4, type: 'consumable' },
+  ...Object.keys(ATTACHMENT_DB).map((id) => ({
+    id,
+    name: ATTACHMENT_DB[id].name,
+    price: ATTACHMENT_DB[id].price || 2000,
+    weightKg: ATTACHMENT_DB[id].weightKg || 0.5,
+    type: 'attachment',
+  })),
   { id: 'backpack_small', name: 'Small Canvas Sack (+10kg)', price: 80, weightKg: 0.5, type: 'backpack', capacityBonus: 10 },
   { id: 'backpack_tourist', name: 'Tourist Frame (+50kg)', price: 400, weightKg: 5.0, type: 'backpack', capacityBonus: 50 },
   { id: 'mutant_part', name: 'Mutant Part', price: 300, weightKg: 2.0, type: 'mutantPart' }
@@ -2694,8 +3399,9 @@ function populateShopList() {
 function buyItem(itemId) {
   const it = SHOP_ITEMS.find(s => s.id === itemId);
   if (!it) return;
-  if (player.ru < it.price) { log('Not enough RU to buy ' + it.name); return; }
-  player.ru -= it.price;
+  const price = hasPerk(player, 'Haggler') ? Math.ceil(it.price * 0.8) : it.price;
+  if (player.ru < price) { log('Not enough RU to buy ' + it.name); return; }
+  player.ru -= price;
   if (it.type === 'ammo') {
     player.inventory.ammoReserve[it.ammoType] = (player.inventory.ammoReserve[it.ammoType] || 0) + it.rounds;
     log(`Bought ${it.name}, added ${it.rounds} ${it.ammoType} rounds to stash.`);
@@ -2724,6 +3430,8 @@ function updatePlayerInventoryUI() {
       let sellPrice = Math.floor((it.price || 100) * 0.5);
       if (it.type === 'patch') sellPrice = 50;
       if (it.type === 'mutantPart') sellPrice = it.price || 300;
+      if (it.type === 'artifact') sellPrice = Math.floor((it.price || 1000) * 0.75);
+      if (hasPerk(player, 'Haggler')) sellPrice = Math.ceil(sellPrice * 1.2);
       player.ru += sellPrice;
       player.removeItem(it.id, 1);
       log(`Sold ${it.name} for ${sellPrice} RU.`);

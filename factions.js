@@ -7,9 +7,9 @@ const RANKS = {
   Experienced: { ap: 4, mp: 4, d20Mod: 0, moraleHPPercent: 30 },
   Professional: { ap: 5, mp: 4, d20Mod: 1, moraleHPPercent: 25 },
   Veteran: { ap: 5, mp: 4, d20Mod: 2, moraleHPPercent: 20 },
-  Expert: { ap: 5, mp: 5, d20Mod: 3, moraleHPPercent: 15 },
-  Master: { ap: 5, mp: 5, d20Mod: 4, moraleHPPercent: 10 },
-  Legend: { ap: 5, mp: 5, d20Mod: 5, moraleHPPercent: 5 },
+  Expert: { ap: 5, mp: 5, d20Mod: 3, moraleHPPercent: 15, neverFlees: true },
+  Master: { ap: 5, mp: 5, d20Mod: 4, moraleHPPercent: 10, neverFlees: true },
+  Legend: { ap: 5, mp: 5, d20Mod: 5, moraleHPPercent: 5, neverFlees: true },
 };
 
 // Faction decks define relative weightings for ranks when spawning enemies.
