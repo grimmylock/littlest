@@ -649,14 +649,6 @@ function isAdjacent(a, b) {
   return distance(a, b) <= 1;
 }
 
-function distance(a, b) {
-  return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
-}
-
-function isAdjacent(a, b) {
-  return distance(a, b) <= 1;
-}
-
 // COLE AQUI:
 function findPath(start, end, unit) {
   const openSet = [start];
@@ -1420,7 +1412,7 @@ class HumanEnemy extends Mutant {
 }
 
 const player = new Player();
-const enemies = [createMutantFromDb(MUTANT_DB.tier1.BlindDog, 10, 10)];
+const enemies = [createMutantFromDb(MUTANT_DB.tier1.BlindMaw, 10, 10)];
 
 function createMutantFromDb(dbEntry, x, y) {
   if (!dbEntry) return new Mutant('Mutant', x, y);
@@ -1479,16 +1471,6 @@ function pickRandomArmorByTier(minTier, maxTier) {
   });
 if (pool.length === 0) return null;
   return pool[Math.floor(Math.random() * pool.length)];
-}
-
-// INSIRA ESTA FUNÇÃO AQUI
-function pickRankFromFaction(factionName) {
-  const roll = Math.random();
-  if (roll < 0.50) return 'Rookie';
-  if (roll < 0.75) return 'Experienced';
-  if (roll < 0.90) return 'Professional';
-  if (roll < 0.98) return 'Veteran';
-  return 'Master';
 }
 
 let explorationTurnCounter = 0;
