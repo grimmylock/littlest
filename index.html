@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CLIne Game Engine</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: radial-gradient(ellipse at top left, #08100a 0%, #000 40%);
+      color: #e6f3d1;
+    }
+
+    .layout {
+      display: flex;
+      min-height: 100vh;
+      gap: 12px;
+      padding: 12px;
+      box-sizing: border-box;
+    }
+
+    .board {
+      flex: 0 0 800px;
+      background: linear-gradient(180deg,#06110a,#0b120b);
+      border: 4px solid #234d2e;
+    }
+
+    canvas {
+      display: block;
+      background: #000;
+    }
+
+    .sidebar {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 360px;
+      overflow: hidden;
+      max-height: calc(100vh - 24px);
+    }
+
+    .panel {
+      background: linear-gradient(180deg,#0e2416,#082412);
+      border: 1px solid rgba(150,200,140,0.08);
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.02), 0 6px 18px rgba(0,0,0,0.7);
+      border-radius: 6px;
+      padding: 12px;
+    }
+
+    .panel h2 {
+      margin-top: 0;
+      font-size: 1.1rem;
+    }
+
+    .stat-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 8px;
+    }
+
+    .stat-list li {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px;
+      background: #161616;
+      border: 1px solid #2a2a2a;
+      border-radius: 4px;
+    }
+
+    .combat-log {
+      max-height: 420px;
+      overflow-y: auto;
+      padding: 8px;
+      background: #121212;
+      border: 1px solid #2c2c2c;
+      border-radius: 4px;
+      font-size: 0.95rem;
+      line-height: 1.4;
+      white-space: pre-wrap;
+    }
+
+    /* PDA themed appearance */
+    #pdaTabs { background: linear-gradient(90deg, rgba(20,60,40,0.6), rgba(8,20,12,0.6)); padding:10px 8px; border-top:1px solid rgba(255,255,255,0.03); display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; }
+    .pda-tab { background:transparent; color:#bfe9a2; border:1px solid rgba(0,0,0,0.3); padding:10px 12px; border-radius:4px; font-weight:600; flex:1 1 calc(25% - 12px); min-width:88px; box-sizing:border-box; text-align:center; }
+    .pda-tab:hover { background:rgba(255,255,255,0.04) }
+    .pda-tab.active { background:rgba(80,160,120,0.24); border-color:#aee59a; color:#fff; box-shadow:0 0 10px rgba(150,200,140,0.35) }
+    .pda-panel h3 { color:#aee59a; margin-bottom:6px }
+    .stat-list li { background: linear-gradient(90deg,#07140a,#0b2110); border:1px solid rgba(60,120,80,0.06) }
+    select, button { background:#08140a; color:#dff1c7; border:1px solid rgba(80,160,120,0.08); padding:6px }
+    button { cursor:pointer }
+    .ammo-row button { width:48px }
+    #ammoManager { padding:6px; background: linear-gradient(180deg, rgba(20,40,30,0.15), transparent); border-radius:4px }
+    #weaponAttachments { color:#cde9b4 }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <div class="board">
+      <canvas id="gameCanvas" width="800" height="600"></canvas>
+    </div>
+    <div class="sidebar">
+      <!-- PDA Tab Panels -->
+      <div id="pdaPanels">
+        <section class="panel pda-panel" id="tab-character" style="display:none">
+          <h2>CHARACTER</h2>
+          <ul class="stat-list">
+            <li><span>HP</span><span id="hpValue">100</span></li>
+            <li><span>Perm HP</span><span id="permHPValue">100</span></li>
+            <li><span>Temp HP</span><span id="tempHPValue">0</span></li>
+            <li><span>Status</span><span id="statusValue">Healthy</span></li>
+            <li><span>AP</span><span id="apValue">4</span></li>
+            <li><span>MP</span><span id="mpValue">4</span></li>
+            <li><span>Stalker Rank</span><span id="rankValue">Rookie</span></li>
+            <li><span>EXP</span><span id="expValue">0</span></li>
+            <li><span>Carry</span><span id="carryValue">0 / 40 kg</span></li>
+            <li><span>Sector</span><span id="sectorValue">Cordon (2,2)</span></li>
+            <li><span>Hunger</span><span id="foodValue">10</span></li>
+            <li><span>Thirst</span><span id="thirstValue">10</span></li>
+            <li><span>Tiredness</span><span id="fatigueValue">10</span></li>
+            <li><span>Strength</span><span id="statS">10</span></li>
+            <li><span>Perception</span><span id="statP">10</span></li>
+            <li><span>Agility</span><span id="statA">10</span></li>
+            <li><span>Intelligence</span><span id="statI">10</span></li>
+          </ul>
+          <div style="margin-top:12px; border-top:1px solid rgba(255,255,255,0.08); padding-top:12px;">
+            <h3>Perks</h3>
+            <div id="perksList" style="display:grid;gap:6px;margin-top:6px;font-size:0.95rem;color:#bfe9a2"></div>
+          </div>
+          <div style="margin-top:12px; border-top:1px solid rgba(255,255,255,0.08); padding-top:12px;">
+            <h3>Overworld Status</h3>
+            <div>Sector: <span id="sectorName">Cordon</span></div>
+          </div>
+        </section>
+
+        <section class="panel pda-panel" id="tab-equipment" style="display:none">
+          <h2>EQUIPMENT</h2>
+          <div style="display:flex;gap:8px;flex-direction:column">
+            <div>
+              <h3>Body Suit & Belt</h3>
+              <label>Body Suit</label>
+              <select id="bodySuitSelect"></select>
+              <label>Detector</label>
+              <select id="detectorSelect"></select>
+              <div id="detectorStatus" style="font-size:0.95rem; color:#bfe9a2; margin:6px 0 4px">Active Detector: <span id="activeDetectorName">None</span></div>
+              <div id="beltSlotStatus" style="margin:8px 0 4px; font-size:0.95rem; color:#bfe9a2">Belt Slots: <span id="beltSlotCount">0</span></div>
+              <div id="artifactSlotManager" style="display:flex;flex-direction:column;gap:6px;margin-top:6px"></div>
+              <label>Armor Mod A</label>
+              <select id="armorModASelect"></select>
+              <label>Armor Mod B</label>
+              <select id="armorModBSelect"></select>
+              <label>Backpack</label>
+              <select id="backpackSelect"></select>
+            </div>
+            <div>
+              <h3>Weapons Arsenal</h3>
+              <div style="display:flex;gap:8px;align-items:center">
+                <div style="flex:1">
+                  <label>Primary</label>
+                  <select id="primaryWeaponSelect"></select>
+                  <div>Ammo: <select id="ammoTypePrimary"></select> Mode: <select id="fireModePrimary"></select></div>
+                </div>
+                <div style="flex:1">
+                  <label>Secondary</label>
+                  <select id="secondaryWeaponSelect"></select>
+                  <div>Ammo: <select id="ammoTypeSecondary"></select> Mode: <select id="fireModeSecondary"></select></div>
+                </div>
+              </div>
+              <div id="weaponAttachments" style="margin-top:8px">Attachment slots: <span id="attachmentSlots">-</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel pda-panel" id="tab-stash" style="display:none">
+          <h2>STASH & CALIBER</h2>
+          <div>RU: <span id="ruValue">0</span></div>
+          <div style="margin-top:8px">
+            <h3>Ammo Reserve</h3>
+            <div id="ammoManager"></div>
+          </div>
+          <div style="margin-top:8px">
+            <h3>Consumables</h3>
+            <div id="consumablesList"></div>
+          </div>
+          <div style="margin-top:8px">
+            <h3>Shop</h3>
+            <div id="shopList"></div>
+            <h3>Your Inventory</h3>
+            <div id="playerInventory"></div>
+          </div>
+        </section>
+
+        <section class="panel pda-panel" id="tab-combat" style="display:none">
+          <h2>COMBAT</h2>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div id="combatStatusPanel" style="color:#f7c1c1;font-weight:600;margin-bottom:8px">
+              Status: <span id="combatStatusValue">Healthy</span>
+              <div style="font-size:0.95rem;color:#bfe9a2; margin-top:4px">Perm: <span id="combatPermHPValue">100</span> Temp: <span id="combatTempHPValue">0</span></div>
+            </div>
+            <div id="combatControls">
+              <button id="toggleViewButton">Toggle View</button>
+              <button id="attackButton">Attack (2 AP)</button>
+              <button id="throwBoltButton">Throw Bolt (1 AP)</button>
+              <button id="interactButton">Interact (2 AP)</button>
+              <button id="reloadButton">Reload (1 AP)</button>
+              <button id="clearJamButton">Clear Jam (1 AP)</button>
+              <button id="endTurnButton">End Turn</button>
+            </div>
+            <div>
+              <h3>Weapon Info</h3>
+              <ul class="stat-list">
+                <li><span>Ammo</span><span id="weaponAmmoValue">8/8</span></li>
+                <li><span>Reserve</span><span id="weaponReserveValue">9</span></li>
+                <li><span>Status</span><span id="weaponStatusValue">Loaded</span></li>
+              </ul>
+            </div>
+            <div>
+              <h3>Combat Log</h3>
+              <div id="combatLog" class="combat-log"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+<section class="panel pda-panel" id="tab-map" style="display:none">
+          <h2>ZONE NAVIGATOR</h2>
+          <div id="current-zone-info">
+              <p><strong>Current Sector:</strong> <span id="ui-current-zone-name">The Perimeter</span> (Tier <span id="ui-current-zone-tier">1</span>)</p>
+              <p><strong>Hazard Level:</strong> <span id="ui-current-zone-hazard">0</span></p>
+          </div>
+          
+          <div class="map-actions" style="margin: 10px 0;">
+              <button id="btn-search-area" onclick="searchArea();">Search Area for Hidden Nodes</button>
+          </div>
+
+          <div style="margin-top:12px; border-top:1px solid rgba(255,255,255,0.08); padding-top:12px;">
+            <h3>Connected Sectors</h3>
+            <ul id="ui-connected-zones-list" class="stat-list" style="margin-top: 8px;">
+                <!-- Dynamically populated by renderMapUI() -->
+            </ul>
+          </div>
+        </section>
+
+   <!-- Bottom PDA tab navigation -->
+      <div id="pdaTabs" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin-top:12px">
+        <button class="pda-tab" data-tab="character">CHARACTER</button>
+        <button class="pda-tab" data-tab="equipment">EQUIPMENT</button>
+        <button class="pda-tab" data-tab="stash">STASH</button>
+        <button class="pda-tab" data-tab="combat">COMBAT</button>
+        <button class="pda-tab" data-tab="map">MAP</button>
+      </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script src="database.js"></script>
+  <script src="factions.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
