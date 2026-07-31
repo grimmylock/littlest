@@ -94,11 +94,31 @@ function getAdjacentCoords(x, y) {
   return coords;
 }
 
-function generateTerrainMap() {
-  createEmptyTerrainMap();
-  const reserved = [{ x: player.x, y: player.y }];
-  enemies.forEach((enemy) => reserved.push({ x: enemy.x, y: enemy.y }));
+// Copies an authored layout from MAP_LAYOUTS into terrainMap if one exists for this zone and
+// its dimensions match the grid. Returns true if an authored layout was applied, false if the
+// caller should fall back to procedural generation instead.
+function applyAuthoredLayout(zoneId) {
+  const layout = zoneId && MAP_LAYOUTS[zoneId];
+  if (!layout || !Array.isArray(layout.tiles)) return false;
 
+  const dimensionsMatch = layout.tiles.length === GRID_HEIGHT && layout.tiles.every((row) => row.length === GRID_WIDTH);
+  if (!dimensionsMatch) {
+    console.warn(`[MAP] Authored layout for zone "${zoneId}" is ${layout.tiles.length}x${(layout.tiles[0] || []).length}, expected ${GRID_HEIGHT}x${GRID_WIDTH}. Falling back to procedural terrain.`);
+    return false;
+  }
+
+  for (let y = 0; y < GRID_HEIGHT; y += 1) {
+    for (let x = 0; x < GRID_WIDTH; x += 1) {
+      terrainMap[y][x] = { type: layout.tiles[y][x] || 'Empty' };
+    }
+  }
+  return true;
+}
+
+// Scatters random Solid/ScatterCover tiles across the grid, avoiding any reserved coordinates
+// (typically the player and enemy start positions). This is the original random-terrain logic,
+// now used only as a fallback for zones without a handcrafted MAP_LAYOUTS entry.
+function applyProceduralObstacles(reserved) {
   const randomCoords = () => ({
     x: Math.floor(Math.random() * GRID_WIDTH),
     y: Math.floor(Math.random() * GRID_HEIGHT),
@@ -123,7 +143,25 @@ function generateTerrainMap() {
     terrainMap[coord.y][coord.x].type = 'ScatterCover';
     count += 1;
   }
+}
+
+// Builds the terrain for an encounter: uses a handcrafted MAP_LAYOUTS entry for zoneId if one
+// exists, otherwise falls back to the original random scatter. zoneId may be omitted/null,
+// which always uses the procedural fallback (e.g. before any zone context exists).
+function buildTerrainForZone(zoneId) {
+  createEmptyTerrainMap();
+  const reserved = [{ x: player.x, y: player.y }];
+  enemies.forEach((enemy) => reserved.push({ x: enemy.x, y: enemy.y }));
+
+  if (!applyAuthoredLayout(zoneId)) {
+    applyProceduralObstacles(reserved);
+  }
+
   spawnInteractiveObjects(3);
+}
+
+function generateTerrainMap(zoneId = null) {
+  buildTerrainForZone(zoneId);
 }
 
 function attemptMove(unit, newX, newY) {
@@ -2236,11 +2274,9 @@ function drawGrid() {
     for (let y = 0; y < GRID_HEIGHT; y += 1) {
       const tile = getTerrainTile(x, y);
       if (tile.type === 'Solid') {
-        ctx.fillStyle = '#444';
-        ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        drawSprite('tiles', 'Solid', x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE);
       } else if (tile.type === 'ScatterCover') {
-        ctx.fillStyle = '#7a5f3b';
-        ctx.fillRect(x * TILE_SIZE + 2, y * TILE_SIZE + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+        drawSprite('tiles', 'ScatterCover', x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, { inset: 2 });
       }
     }
   }
@@ -2261,8 +2297,7 @@ function drawGrid() {
 }
 
 function drawPlayer() {
-  ctx.fillStyle = 'green';
-  ctx.fillRect(player.x * TILE_SIZE, player.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+  drawSprite('units', 'player', player.x * TILE_SIZE, player.y * TILE_SIZE, TILE_SIZE);
 }
 
 function drawEnemies() {
@@ -2270,8 +2305,7 @@ function drawEnemies() {
     if (!enemy.isAlive()) {
       return;
     }
-    ctx.fillStyle = 'red';
-    ctx.fillRect(enemy.x * TILE_SIZE, enemy.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+    drawSprite('units', 'enemy', enemy.x * TILE_SIZE, enemy.y * TILE_SIZE, TILE_SIZE);
 
     if (enemy === selectedEnemy) {
       ctx.strokeStyle = 'yellow';
@@ -2286,11 +2320,11 @@ function drawAnomalies() {
     if (!anomaly.revealed) {
       return;
     }
-    const x = anomaly.x * TILE_SIZE;
-    const y = anomaly.y * TILE_SIZE;
-    ctx.strokeStyle = anomaly.anomalyType === 'Electro' ? 'cyan' : 'orange';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+    drawSprite('anomalies', anomaly.anomalyType, anomaly.x * TILE_SIZE, anomaly.y * TILE_SIZE, TILE_SIZE, {
+      inset: 2,
+      strokeOnly: true,
+      lineWidth: 3,
+    });
   });
 }
 
@@ -2598,7 +2632,7 @@ const SHOP_ITEMS = [
   { id: 'mutant_part', name: 'Mutant Part', price: 300, weightKg: 2.0, type: 'mutantPart' }
 ];
 
-generateTerrainMap();
+generateTerrainMap('perimeter'); // matches macroState.currentZoneId's initial value below
 initEquipment();
 initTrader();
 initPdaTabs();
@@ -2765,7 +2799,7 @@ function initializeTacticalEncounterForZone(zoneId) {
   enemies.length = 0;
   anomalies.length = 0;
   selectedEnemy = null;
-  createEmptyTerrainMap();
+  buildTerrainForZone(zoneId);
 
   const hazardCount = Math.max(2, zone.baseHazardModifier * 2);
   spawnSectorAnomalies(hazardCount, zone.tier);

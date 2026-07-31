@@ -309,6 +309,31 @@ const MUTANT_DB = {
 	},
 };
 
+// database.js - Handcrafted Tactical Map Layouts
+//
+// Optional authored terrain for the tactical grid, keyed by MACRO_MAP_DB zone id. If a zone
+// has no entry here (the common case for now), the game falls back to the existing random
+// obstacle scatter — nothing needs an authored layout to keep working.
+//
+// Format: { tiles: [ [rowOfTileStrings...], ... ] }
+//   - tiles must be exactly GRID_HEIGHT rows of exactly GRID_WIDTH strings each
+//     (currently 24 rows x 32 columns, i.e. canvas 800x600 at 25px tiles).
+//   - valid tile strings: 'Empty', 'Solid', 'ScatterCover'
+//   - if dimensions don't match, the game logs a warning and falls back to procedural terrain
+//     for that encounter rather than crashing.
+//
+// Hand-authoring a 32x24 grid by typing strings is tedious — a small in-browser map editor
+// (paint tiles on a grid, export this exact JSON shape) is the intended way to fill this in.
+const MAP_LAYOUTS = {
+  // Example (disabled until uncommented + verified 32 wide x 24 tall):
+  // perimeter: {
+  //   tiles: [
+  //     ['Empty', 'Empty', 'Solid', /* ...32 total... */],
+  //     /* ...24 total rows... */
+  //   ],
+  // },
+};
+
 // database.js - Macro Map Network & Hidden Sub-Nodes
 const MACRO_MAP_DB = [
     // Lower Tier (T1)
