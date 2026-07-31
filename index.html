@@ -41,6 +41,12 @@
       max-height: calc(100vh - 24px);
     }
 
+    #pdaPanels {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
     .panel {
       background: linear-gradient(180deg,#0e2416,#082412);
       border: 1px solid rgba(150,200,140,0.08);
@@ -84,7 +90,7 @@
     }
 
     /* PDA themed appearance */
-    #pdaTabs { background: linear-gradient(90deg, rgba(20,60,40,0.6), rgba(8,20,12,0.6)); padding:10px 8px; border-top:1px solid rgba(255,255,255,0.03); display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; }
+    #pdaTabs { flex: 0 0 auto; background: linear-gradient(90deg, rgba(20,60,40,0.6), rgba(8,20,12,0.6)); padding:10px 8px; border-top:1px solid rgba(255,255,255,0.03); border-radius:6px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; }
     .pda-tab { background:transparent; color:#bfe9a2; border:1px solid rgba(0,0,0,0.3); padding:10px 12px; border-radius:4px; font-weight:600; flex:1 1 calc(25% - 12px); min-width:88px; box-sizing:border-box; text-align:center; }
     .pda-tab:hover { background:rgba(255,255,255,0.04) }
     .pda-tab.active { background:rgba(80,160,120,0.24); border-color:#aee59a; color:#fff; box-shadow:0 0 10px rgba(150,200,140,0.35) }
@@ -223,9 +229,8 @@
             </div>
           </div>
         </section>
-      </div>
 
-<section class="panel pda-panel" id="tab-map" style="display:none">
+        <section class="panel pda-panel" id="tab-map" style="display:none">
           <h2>ZONE NAVIGATOR</h2>
           <div id="current-zone-info">
               <p><strong>Current Sector:</strong> <span id="ui-current-zone-name">The Perimeter</span> (Tier <span id="ui-current-zone-tier">1</span>)</p>
@@ -243,16 +248,15 @@
             </ul>
           </div>
         </section>
+      </div>
 
-   <!-- Bottom PDA tab navigation -->
-      <div id="pdaTabs" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin-top:12px">
+      <!-- Bottom PDA tab navigation -->
+      <div id="pdaTabs">
         <button class="pda-tab" data-tab="character">CHARACTER</button>
         <button class="pda-tab" data-tab="equipment">EQUIPMENT</button>
         <button class="pda-tab" data-tab="stash">STASH</button>
         <button class="pda-tab" data-tab="combat">COMBAT</button>
         <button class="pda-tab" data-tab="map">MAP</button>
-      </div>
-
       </div>
     </div>
   </div>
