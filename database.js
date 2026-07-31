@@ -11,25 +11,55 @@ const AMMO_DB = {
 		name: 'Armor Piercing',
 		effect: "Target's Phys-DR is calculated at 50% value during damage mitigation.",
 	},
+	Dart: {
+		name: 'Dart',
+		effect: "Target's Phys-DR is calculated at 40% value during damage mitigation.",
+	},
 };
 
+// Medkits grant ablative Temporary HP; stimpacks convert health into Permanent HP.
 const CONSUMABLES_DB = {
-	basicMedkit: { id: 'basicMedkit', name: 'Basic Medkit', type: 'consumable', healingPermanent: 20, apCost: 2, description: 'Restores 20 permanent HP.' },
-	militaryMedkit: { id: 'militaryMedkit', name: 'Military Medkit', type: 'consumable', healingPermanent: 40, apCost: 2, description: 'Restores 40 permanent HP.' },
-	scientificMedkit: { id: 'scientificMedkit', name: 'Scientific Medkit', type: 'consumable', healingPermanent: 60, apCost: 2, description: 'Restores 60 permanent HP.' },
-	basicStimpak: { id: 'basicStimpak', name: 'Basic Stimpak', type: 'consumable', healingTemp: 15, apCost: 2, description: 'Grants 15 temporary HP for 4 turns.' },
-	militaryStimpak: { id: 'militaryStimpak', name: 'Military Stimpak', type: 'consumable', healingTemp: 25, apCost: 2, description: 'Grants 25 temporary HP for 4 turns.' },
-	scientificStimpak: { id: 'scientificStimpak', name: 'Scientific Stimpak', type: 'consumable', healingTemp: 40, apCost: 2, description: 'Grants 40 temporary HP for 4 turns.' },
-	bandage: { id: 'bandage', name: 'Bandage', type: 'consumable', cureBleeding: true, apCost: 2, description: 'Stops bleeding.' },
-	antiradPill: { id: 'antiradPill', name: 'Antirad Pill', type: 'consumable', cureRadiation: true, apCost: 2, description: 'Purges radiation status.' },
-	mre: { id: 'mre', name: 'MRE', type: 'consumable', healingPermanent: 10, apCost: 2, description: 'Restores 10 permanent HP and sustains food.' },
-	energyDrink: { id: 'energyDrink', name: 'Energy Drink', type: 'consumable', healingTemp: 10, mpRestore: 1, apCost: 2, description: 'Restores 10 temporary HP and +1 MP.' },
+	basicMedkit: { id: 'basicMedkit', name: 'Basic Medkit', type: 'consumable', healingTemp: 40, apCost: 2, weightKg: 1.0, price: 150, description: 'Grants 40 temporary HP for 4 turns.' },
+	militaryMedkit: { id: 'militaryMedkit', name: 'Military Medkit', type: 'consumable', healingTemp: 60, cureBleeding: true, apCost: 2, weightKg: 1.0, price: 300, description: 'Grants 60 temporary HP and stops bleeding.' },
+	scientificMedkit: { id: 'scientificMedkit', name: 'Scientific Medkit', type: 'consumable', healingTemp: 80, radiationPurgePercent: 25, apCost: 2, weightKg: 1.0, price: 500, description: 'Grants 80 temporary HP and purges 25% radiation.' },
+	basicStimpak: { id: 'basicStimpak', name: 'Basic Stimpack', type: 'consumable', healingPermanent: 20, apCost: 2, weightKg: 0.5, price: 800, description: 'Restores 20 permanent HP.' },
+	militaryStimpak: { id: 'militaryStimpak', name: 'Military Stimpack', type: 'consumable', healingPermanent: 40, cureBleeding: true, apCost: 2, weightKg: 0.5, price: 1200, description: 'Restores 40 permanent HP and stops bleeding.' },
+	scientificStimpak: { id: 'scientificStimpak', name: 'Scientific Stimpack', type: 'consumable', healingPermanent: 60, radiationPurgePercent: 100, apCost: 2, weightKg: 0.5, price: 1600, description: 'Restores 60 permanent HP and purges all radiation.' },
+	bandage: { id: 'bandage', name: 'Bandage', type: 'consumable', healingTemp: 10, cureBleeding: true, apCost: 2, weightKg: 0.2, price: 50, description: 'Grants 10 temporary HP and stops bleeding.' },
+	tourniquet: { id: 'tourniquet', name: 'Tourniquet', type: 'consumable', healingTemp: 20, cureBleeding: true, apCost: 2, weightKg: 0.2, price: 50, description: 'Grants 20 temporary HP and stops bleeding.' },
+	antiradPill: { id: 'antiradPill', name: 'Antirad Pills', type: 'consumable', radiationPurgePercent: 50, apCost: 2, weightKg: 0.2, price: 50, description: 'Purges 50% of accumulated radiation.' },
+	mre: { id: 'mre', name: 'MRE', type: 'consumable', healingPermanent: 10, removesHunger: true, apCost: 2, weightKg: 0.5, price: 50, description: 'Removes hunger and restores 10 permanent HP.' },
+	energyDrink: { id: 'energyDrink', name: 'Energy Drink', type: 'consumable', mpRestore: 2, apCost: 2, weightKg: 0.3, price: 50, description: 'Restores 2 MP.' },
+};
+
+// Attachments. Max 2 slots per weapon; toHit bonuses are conditional on range in cm.
+const ATTACHMENT_DB = {
+	Suppressor: { id: 'Suppressor', name: 'Suppressor', silent: true, price: 2000, weightKg: 0.4, description: 'Silent firing. Does not trigger adjacent sector encounters.' },
+	RedDot: { id: 'RedDot', name: 'Red Dot Sight', toHit: 1, maxRangeCm: 30, price: 2000, weightKg: 0.2, description: '+1 to attack rolls within 30cm.' },
+	Scope4x: { id: 'Scope4x', name: '4x Scope', toHit: 2, minRangeCm: 20, price: 2000, weightKg: 0.6, description: '+2 to attack rolls beyond 20cm.' },
+	Scope8x: { id: 'Scope8x', name: '8x Scope', toHit: 3, minRangeCm: 40, disadvantageUnderCm: 10, price: 2000, weightKg: 0.8, description: '+3 beyond 40cm. Disadvantage under 10cm.' },
+	ThermalScope: { id: 'ThermalScope', name: 'Thermal Scope', toHit: 2, ignoresObscurants: true, price: 2000, weightKg: 0.8, description: '+2 to attack rolls. Ignores smoke, fog and foliage.' },
+	LaserSight: { id: 'LaserSight', name: 'Laser Sight', toHit: 1, price: 2000, weightKg: 0.2, description: '+1 to attack rolls. Stacks with optics.' },
+	UBGL: { id: 'UBGL', name: 'UBGL', grenadeLauncher: true, apCost: 2, aoeRadiusCm: 5, damage: 60, price: 2000, weightKg: 1.5, description: 'Fires 40mm grenades. 2 AP, 5cm AoE explosive damage.' },
+};
+
+// Number of perk slots unlocked at each stalker rank.
+const PERK_SLOTS_BY_RANK = {
+	Rookie: 0,
+	Experienced: 1,
+	Professional: 2,
+	Veteran: 3,
+	Expert: 4,
+	Master: 5,
+	Legend: 5,
 };
 
 const WEAPON_DB = {
 	melee: {
 		HuntingKnife: { name: 'Hunting Knife', baseDamage: 20, range: 'Adjacent', weightKg: 0.5, tier: 1 },
 		SpetsnazSwitchblade: { name: 'Spetsnaz Switchblade', baseDamage: 25, range: 'Adjacent', weightKg: 0.5, tier: 2 },
+		TacticalAxe: { name: 'Tactical Axe', baseDamage: 30, range: '3.5cm', weightKg: 1.5, tier: 3 },
+		Machete: { name: 'Machete', baseDamage: 35, range: 'Adjacent', weightKg: 1.0, tier: 4 },
 	},
 	sidearm: {
 		PMm: { name: 'PMm', baseDamage: 12, ammoType: '9x18mm', magCapacity: 8, range: '15cm', tier: 1 },
@@ -99,20 +129,22 @@ const WEAPON_DB = {
 	},
 };
 
+// physDRAdd / anomDRAdd are percentage points added to the suit's DR.
+// vsAttacker / vsAnomalyTypes restrict a mod to a specific damage source.
 const ARMOR_MOD_DB = {
-  KevlarWeave: { name: 'Kevlar Weave', physDRPercentAdd: 0.10, description: '+10% Phys-DR' },
-  CeramicPlates: { name: 'Ceramic Plates', physDRPercentAdd: 0.20, description: '+20% Phys-DR' },
-  TreatedMutantHide: { name: 'Treated Mutant Hide', physDRPercentAdd: 0.15, target: 'mutant', description: '+15% Phys-DR vs mutants' },
-  TitaniumGrid: { name: 'Titanium Grid', physDRPercentAdd: 0.15, mpModifier: -1, description: '+15% Phys-DR, -1 MP' },
-  LeadLinedFabric: { name: 'Lead-Lined Fabric', anomDRPercentAdd: 0.30, description: '+30% Anom-DR' },
-  AsbestosCoating: { name: 'Asbestos Coating', anomDRPercentAdd: 0.30, description: '+30% Anom-DR Burn' },
-  FaradayMesh: { name: 'Faraday Mesh', anomDRPercentAdd: 0.30, description: '+30% Anom-DR Electro' },
-  PsiStimulatorEarpiece: { name: 'Psi-Stimulator Earpiece', anomDRPercentAdd: 0.20, description: '+20% Anom-DR Psi' },
+  KevlarWeave: { name: 'Kevlar Weave', physDRAdd: 0.10, description: '+10% Phys-DR' },
+  CeramicPlates: { name: 'Ceramic Plates', physDRAdd: 0.20, description: '+20% Phys-DR' },
+  TreatedMutantHide: { name: 'Treated Mutant Hide', physDRAdd: 0.15, vsAttacker: 'mutant', description: '+15% Phys-DR vs mutants' },
+  TitaniumGrid: { name: 'Titanium Grid', physDRAdd: 0.15, mpModifier: -1, description: '+15% Phys-DR, -1 MP' },
+  LeadLinedFabric: { name: 'Lead-Lined Fabric', anomDRAdd: 0.30, vsAnomalyTypes: ['Rad', 'Chem'], description: '+30% Anom-DR vs Rad/Chem' },
+  AsbestosCoating: { name: 'Asbestos Coating', anomDRAdd: 0.30, vsAnomalyTypes: ['Burn'], description: '+30% Anom-DR vs Burn' },
+  FaradayMesh: { name: 'Faraday Mesh', anomDRAdd: 0.30, vsAnomalyTypes: ['Electro'], description: '+30% Anom-DR vs Electro' },
+  PsiStimulatorEarpiece: { name: 'Psi-Stimulator Earpiece', anomDRAdd: 0.20, vsAnomalyTypes: ['Psi'], description: '+20% Anom-DR vs Psi' },
   ArtifactPouch: { name: 'Artifact Pouch', beltSlotBonus: 1, description: '+1 Belt Slot' },
   Servomotors: { name: 'Servomotors', carryCapacityBonus: 10, description: '+10kg carry capacity' },
   AdvancedHydraulics: { name: 'Advanced Hydraulics', carryCapacityBonus: 20, description: '+20kg carry capacity, cancels heavy armor MP penalty' },
-  AutoInjector: { name: 'Auto-Injector', description: 'Auto-Injector effect' },
-  ClosedBreathing: { name: 'Closed-Breathing', description: 'Closed-Breathing system' }
+  AutoInjector: { name: 'Auto-Injector', medicalApCost: 1, description: 'Medical items cost 1 AP' },
+  ClosedBreathing: { name: 'Closed-Breathing', immuneToToxic: true, description: 'Immune to toxic gas and radiation pockets' }
 };
 
 const DETECTOR_DB = {
@@ -129,6 +161,7 @@ const ANOMALY_DB = {
     damage: 50,
     anomalyType: 'Burner',
     damageKind: 'Anom',
+    drCategory: 'Burn',
     effects: { burn: true },
     description: 'Burner anomaly that deals raw anomalous damage on failure.'
   },
@@ -138,6 +171,7 @@ const ANOMALY_DB = {
     damage: 60,
     anomalyType: 'Electro',
     damageKind: 'Anom',
+    drCategory: 'Electro',
     effects: { apDrain: 2 },
     description: 'Electro anomaly that drains AP on failure.'
   },
@@ -147,6 +181,7 @@ const ANOMALY_DB = {
     damage: 30,
     anomalyType: 'Fruit Punch',
     damageKind: 'Anom',
+    drCategory: 'Chem',
     effects: { toxicBleed: true },
     description: 'Fruit Punch anomaly that inflicts toxic bleeding on failure.'
   },
@@ -165,6 +200,7 @@ const ANOMALY_DB = {
     damage: 10,
     anomalyType: 'Radiation',
     damageKind: 'Anom',
+    drCategory: 'Rad',
     effects: { radiation: true },
     description: 'Radiation pocket that deals damage unless closed breathing is active.'
   },
@@ -194,17 +230,60 @@ const INTERACTIVE_OBJECT_DB = {
   },
 };
 
+// category is used to group perks in the character panel.
+// activeAction: true marks perks that add their own button to the combat panel.
 const PERK_DB = {
-  RecoilControl: { name: 'Recoil Control', description: 'Removes Burst fire disadvantage for assault rifles.' },
-  ControlledTaps: { name: 'Controlled Taps', description: 'Regain 1 AP on attack rolls of natural 15+.' },
-  Breacher: { name: 'Breacher', description: '+4 raw shotgun damage within 4 tiles.' },
-  PointBlankExecution: { name: 'Point-Blank Execution', description: 'Adjacent sidearm attacks bypass scatter cover DR.' },
-  CombatMedic: { name: 'Combat Medic', description: 'Medkits and stimpacks cost 1 AP and heal +20 HP more.' },
-  QuickHands: { name: 'Quick Hands', description: 'First reload each combat costs 0 AP.' },
-  Sprinter: { name: 'Sprinter', description: 'Turn refresh MP increases to 6 instead of 4.' },
-  Vault: { name: 'Vault', description: 'Scatter cover movement costs 0 MP.' },
-  PackMule: { name: 'Pack Mule', description: 'Base carry capacity increases to 50 kg.' },
-  ArtifactHandler: { name: 'Artifact Handler', description: 'Equipped artifact Anom-DR penalties are halved.' },
+  // Sniper / DMR
+  MarksmansFocus: { name: "Marksman's Focus", category: 'Sniper', description: '+2 to attack rolls with sniper rifles.' },
+  HighVelocityImpact: { name: 'High-Velocity Impact', category: 'Sniper', description: 'Sniper shots beyond 30cm ignore an extra 20% Phys-DR.' },
+  Overwatch: { name: 'Overwatch', category: 'Sniper', description: 'Hold 2 AP for a reaction shot when an enemy enters line of sight.', activeAction: true },
+
+  // Assault rifles
+  RecoilControl: { name: 'Recoil Control', category: 'Assault Rifles', description: 'Burst fire loses Disadvantage.' },
+  ControlledTaps: { name: 'Controlled Taps', category: 'Assault Rifles', description: 'Regain 1 AP on attack rolls of natural 15+.' },
+  SuppressiveFire: { name: 'Suppressive Fire', category: 'Assault Rifles', description: '3 AP, 10cm AoE. Targets fail an Agility check or lose 2 AP.', activeAction: true },
+
+  // SMG
+  BulletHose: { name: 'Bullet Hose', category: 'SMG', description: 'Burst fire costs 2 AP if the target is within 10cm.' },
+  RunAndGun: { name: 'Run and Gun', category: 'SMG', description: 'Spend 2 AP to move 2 MP and shoot mid-stride.', activeAction: true },
+  HitAndRun: { name: 'Hit and Run', category: 'SMG', description: 'Gain 1 free MP after attacking.' },
+
+  // HMG
+  Entrenched: { name: 'Entrenched', category: 'HMG', description: '+20% frontal Phys-DR if no MP was used this turn.' },
+  Shredder: { name: 'Shredder', category: 'HMG', description: 'Burst fire rolls with Advantage at double ammo cost.' },
+  WalkingTank: { name: 'Walking Tank', category: 'HMG', description: 'Ignores heavy machinegun movement penalties.' },
+
+  // Shotguns
+  Breacher: { name: 'Breacher', category: 'Shotguns', description: '+4 raw damage to targets within 10cm.' },
+  BuckshotSpread: { name: 'Buckshot Spread', category: 'Shotguns', description: 'A single shot also hits one adjacent target.' },
+  StaggeringBlast: { name: 'Staggering Blast', category: 'Shotguns', description: 'Hits within 10cm drain 2 MP from the target.' },
+
+  // Sidearms
+  QuickDraw: { name: 'Quick-Draw', category: 'Sidearms', description: 'Swapping weapons costs 0 AP.' },
+  DoubleTap: { name: 'Double Tap', category: 'Sidearms', description: 'Firing twice costs 3 AP.', activeAction: true },
+  PointBlankExecution: { name: 'Point-Blank Execution', category: 'Sidearms', description: 'Adjacent attacks bypass scatter cover DR.' },
+
+  // Melee
+  BladeDancer: { name: 'Blade Dancer', category: 'Melee', description: 'Melee attacks cost 1 AP.' },
+  SilentTakedown: { name: 'Silent Takedown', category: 'Melee', description: 'Melee attacks on unaware or fleeing targets hit automatically, deal double damage and bypass Phys-DR.' },
+  DesperateParry: { name: 'Desperate Parry', category: 'Melee', description: '1 AP reaction. Agility check to negate incoming melee damage.' },
+
+  // Action, economy & survival
+  CombatMedic: { name: 'Combat Medic', category: 'Survival', description: 'Medkits and stimpacks cost 1 AP and restore +20 HP.' },
+  QuickHands: { name: 'Quick Hands', category: 'Survival', description: 'First reload each combat costs 0 AP.' },
+  Gunsmith: { name: 'Gunsmith', category: 'Survival', description: 'Clearing a jam costs 0 AP.' },
+  Sprinter: { name: 'Sprinter', category: 'Survival', description: 'Sprint grants +6 MP instead of +4.' },
+  TacticalReposition: { name: 'Tactical Reposition', category: 'Survival', description: 'Gain 1 free MP per turn, usable only to reach 2D cover.' },
+  AdrenalineSurge: { name: 'Adrenaline Surge', category: 'Survival', description: 'Gain 1 AP once per combat when HP drops below 30.' },
+  Vault: { name: 'Vault', category: 'Survival', description: 'Moving over low scatter cover costs 0 MP.' },
+  PackMule: { name: 'Pack Mule', category: 'Survival', description: 'Base carry capacity increases to 50 kg.' },
+  IronStomach: { name: 'Iron Stomach', category: 'Survival', description: 'Food and water remove double fatigue.' },
+  AnomalyWhisperer: { name: 'Anomaly Whisperer', category: 'Survival', description: '+2 to anomaly avoidance checks.' },
+  Scavenger: { name: 'Scavenger', category: 'Survival', description: 'Recover one extra unit from every loot cache.' },
+  IronWill: { name: 'Iron Will', category: 'Survival', description: 'Temporary HP lasts 8 turns instead of 4.' },
+  ArtifactHandler: { name: 'Artifact Handler', category: 'Survival', description: 'Artifact Anom-DR penalties are halved.' },
+  FieldTechnician: { name: 'Field Technician', category: 'Survival', description: 'Install mods or swap attachments for 0 AP mid-combat.' },
+  Haggler: { name: 'Haggler', category: 'Survival', description: '20% better prices when buying and selling.' },
 };
 
 const ARTIFACT_DB = {
@@ -221,8 +300,8 @@ const ARTIFACT_DB = {
 	firefly: { name: "Firefly", type: "Chemical", tier: 5, anomPenalty: -0.25, hpRegen: 5, weightKg: 0.5, description: "+5 HP Auto-Regeneration per turn" },
 
 	// Thermal (Bleeding Control)
-	droplets: { name: "Droplets", type: "Thermal", tier: 1, anomPenalty: -0.05, bleedNegate: false, weightKg: 0.5, description: "Mitigates minor bleed effects" },
-	stoneBlood: { name: "Stone Blood", type: "Thermal", tier: 2, anomPenalty: -0.10, bleedNegate: false, weightKg: 0.5, description: "Reduces bleed damage" },
+	droplets: { name: "Droplets", type: "Thermal", tier: 1, anomPenalty: -0.05, bleedReduction: 1, weightKg: 0.5, description: "Reduces bleed damage by 1 per turn" },
+	stoneBlood: { name: "Stone Blood", type: "Thermal", tier: 2, anomPenalty: -0.10, bleedReduction: 3, weightKg: 0.5, description: "Reduces bleed damage by 3 per turn" },
 	mamasBeads: { name: "Mama's Beads", type: "Thermal", tier: 4, anomPenalty: -0.20, bleedNegate: true, weightKg: 0.5, description: "Negates bleeding damage entirely" },
 
 	// Electrical (MP & Avoidance)
