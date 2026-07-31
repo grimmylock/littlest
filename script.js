@@ -140,6 +140,45 @@ function getWeaponCategory(weapon) {
   return (weapon && weapon.db && weapon.db.category) || null;
 }
 
+// AP charged for one aimed shot / swing, before perks and depletion surcharges.
+const SINGLE_SHOT_AP = {
+  melee: 2,
+  sidearm: 1,
+  handcannon: 2,
+  smg: 1,
+  shotgun: 2,
+  assault: 2,
+  sniper: 3,
+  heavy: 2,
+};
+
+// Sidearm perks cover both pistol classes.
+function isPistolCategory(category) {
+  return category === 'sidearm' || category === 'handcannon';
+}
+
+function getSingleShotApCost(weapon, unit) {
+  const category = getWeaponCategory(weapon);
+  let cost = SINGLE_SHOT_AP[category];
+  if (typeof cost !== 'number') cost = 2;
+  // A low bore axis keeps a magnum controllable enough to fire like a service pistol.
+  if (weapon && weapon.db && weapon.db.lowBoreAxis) cost = 1;
+  if (category === 'melee' && hasPerk(unit, 'BladeDancer') && weapon && weapon.db && weapon.db.lightBlade) {
+    cost = 1;
+  }
+  return cost;
+}
+
+// Double Tap fires twice for one shot less than the two shots would cost.
+function getDoubleTapApCost(weapon, unit) {
+  return Math.max(1, getSingleShotApCost(weapon, unit) * 2 - 1);
+}
+
+// Only automatic weapons can cycle fast enough to burst.
+function isBurstCapable(weapon) {
+  return !!(weapon && weapon.db && weapon.db.automatic);
+}
+
 function getEquippedArmorMods(unit) {
   if (!unit || !unit.armorMods) return [];
   return [unit.armorMods.slotA, unit.armorMods.slotB]
@@ -642,6 +681,7 @@ function throwPlayerAway(unit, anomaly) {
 function processTurnStart(unit) {
   if (unit === player) {
     unit.mpSpentThisTurn = 0;
+    unit.doubleTapUsedThisTurn = false;
     if (hasPerk(unit, 'TacticalReposition')) {
       unit.mp += 1;
       log('Tactical Reposition grants 1 free MP to reach cover.');
@@ -1032,6 +1072,11 @@ class Weapon {
       return {hit: false, noLOS: true};
     }
 
+    if (modeName === 'Burst' && !isBurstCapable(this)) {
+      log(`${this.name} is not an automatic weapon and cannot fire bursts.`);
+      return {hit: false};
+    }
+
     const silentTakedown = category === 'melee' && hasPerk(attacker, 'SilentTakedown') && isUnawareOf(target);
     const attachmentEffects = this.getAttachmentAttackEffects(distanceTiles);
     let attackModifier = modifier + attachmentEffects.toHit;
@@ -1083,7 +1128,7 @@ class Weapon {
     }
 
     let baseDamage = modeName === 'Burst' ? this.baseDamage * 1.5 : this.baseDamage;
-    if (silentTakedown) baseDamage *= 2;
+    if (silentTakedown) baseDamage *= 1.5;
     const closeRange = tilesToCm(distanceTiles) <= 10;
     if (category === 'shotgun' && hasPerk(attacker, 'Breacher') && closeRange) {
       baseDamage += 4;
@@ -1107,7 +1152,9 @@ class Weapon {
     const ignoresCover = this.hasAttachment('ThermalScope');
     const coverBonus = ignoresCover ? 0 : getCoverBonus(attacker, target, this);
     const physDR = getEffectivePhysDR(target, attacker) + coverBonus;
-    const physDRBypass = silentTakedown ? 1 : this.getPhysDRBypass(distanceTiles);
+    const physDRBypass = silentTakedown
+      ? Math.max(0.5, this.getPhysDRBypass(distanceTiles))
+      : this.getPhysDRBypass(distanceTiles);
     const damage = calculateDamage(baseDamage, this.currentAmmoType, physDR, 0, {
       physDRBypass,
     });
@@ -1286,6 +1333,7 @@ class Player {
     this.combatReloadFree = false;
     this.radiation = 0; // 0-100 accumulated rads
     this.mpSpentThisTurn = 0;
+    this.doubleTapUsedThisTurn = false;
     this.adrenalineUsedThisCombat = false;
     this.artifactPhysDRBypass = 0;
     this.artifactKillRefundAp = false;
@@ -1593,14 +1641,17 @@ class Player {
       return;
     }
 
+    if (fireMode === 'Burst' && !isBurstCapable(weapon)) {
+      log(`${weapon.name} is not an automatic weapon and cannot fire bursts.`);
+      return;
+    }
+
     let apCost;
-    if (category === 'melee') {
-      apCost = hasPerk(this, 'BladeDancer') ? 1 : 2;
-    } else if (fireMode === 'Burst') {
+    if (fireMode === 'Burst') {
       apCost = (weapon.db && weapon.db.burstFireApCost) || 3;
       if (hasPerk(this, 'BulletHose') && category === 'smg' && tilesToCm(distanceTiles) <= 10) apCost = 2;
     } else {
-      apCost = 2;
+      apCost = getSingleShotApCost(weapon, this);
     }
     apCost += isStarving ? 1 : 0;
     if (this.hasBlackStar && this.blackStarCharges <= 0) {
@@ -1720,7 +1771,7 @@ class Player {
       log('Overwatch is already being held.');
       return;
     }
-    const apCost = 2 + (this.isDepleted() ? 1 : 0);
+    const apCost = getSingleShotApCost(weapon, this) + (this.isDepleted() ? 1 : 0);
     if (this.ap < apCost) {
       log(`Not enough AP for Overwatch. ${apCost} AP required.`);
       return;
@@ -1837,7 +1888,7 @@ class Player {
     render();
   }
 
-  // Double Tap: two sidearm shots for the price of one and a half.
+  // Double Tap: two pistol shots for the price of one and a half.
   doubleTap(target) {
     if (gameState.currentTurn !== 'player') {
       log('Cannot double tap outside your turn.');
@@ -1848,15 +1899,19 @@ class Player {
       return;
     }
     const weapon = this.equippedWeapon;
-    if (getWeaponCategory(weapon) !== 'sidearm') {
-      log('Double Tap requires a sidearm.');
+    if (!isPistolCategory(getWeaponCategory(weapon))) {
+      log('Double Tap requires a sidearm or hand cannon.');
       return;
     }
     if (weapon.isJammed) {
       log('Weapon is jammed. Clear jam before firing.');
       return;
     }
-    const apCost = 3 + (this.isDepleted() ? 1 : 0);
+    if (this.doubleTapUsedThisTurn) {
+      log('Double Tap can only be used once per turn.');
+      return;
+    }
+    const apCost = getDoubleTapApCost(weapon, this) + (this.isDepleted() ? 1 : 0);
     if (this.ap < apCost) {
       log(`Not enough AP for Double Tap. ${apCost} AP required.`);
       return;
@@ -1872,6 +1927,7 @@ class Player {
     }
 
     this.ap -= apCost;
+    this.doubleTapUsedThisTurn = true;
     log('Double Tap: two aimed shots in quick succession.');
     for (let shot = 0; shot < 2; shot += 1) {
       if (!victim.isAlive() || weapon.isJammed || !weapon.isLoaded) break;
@@ -2184,8 +2240,9 @@ class HumanEnemy extends Mutant {
       return;
     }
 
-    if (this.ap >= 2 && this.equippedWeapon.isLoaded) {
-      this.ap -= 2;
+    const shotCost = getSingleShotApCost(this.equippedWeapon, this);
+    if (this.ap >= shotCost && this.equippedWeapon.isLoaded) {
+      this.ap -= shotCost;
       log(`${this.name} fires ${this.equippedWeapon.name} at Player!`);
       this.equippedWeapon.fire(target, 'Single', this.d20Mod);
       updateUI();
@@ -2484,9 +2541,13 @@ function updateUI() {
 
   // Defensive button toggles
   if (attackButton) {
+    const attackApCost = getSelectedFireMode() === 'Burst'
+      ? ((weapon && weapon.db && weapon.db.burstFireApCost) || 3)
+      : getSingleShotApCost(weapon, player);
+    attackButton.textContent = `Attack (${attackApCost} AP)`;
     attackButton.disabled = (
       gameState.currentTurn !== 'player' ||
-      (player && player.ap < 2) ||
+      (player && player.ap < attackApCost) ||
       !(weapon && weapon.isLoaded) ||
       (weapon && weapon.isJammed)
     );
@@ -2519,21 +2580,33 @@ function updateUI() {
   }
 
   // Perk-granted actions only appear once the perk is slotted.
+  const weaponCategory = getWeaponCategory(weapon);
   const perkActionButtons = [
-    { button: overwatchButton, perk: 'Overwatch', category: 'sniper', apCost: 2 },
-    { button: suppressiveFireButton, perk: 'SuppressiveFire', category: 'assault', apCost: 3 },
-    { button: runAndGunButton, perk: 'RunAndGun', category: 'smg', apCost: 2 },
-    { button: doubleTapButton, perk: 'DoubleTap', category: 'sidearm', apCost: 3 },
+    {
+      button: overwatchButton,
+      perk: 'Overwatch',
+      matches: weaponCategory === 'sniper',
+      apCost: getSingleShotApCost(weapon, player),
+    },
+    { button: suppressiveFireButton, perk: 'SuppressiveFire', matches: weaponCategory === 'assault', apCost: 3 },
+    { button: runAndGunButton, perk: 'RunAndGun', matches: weaponCategory === 'smg', apCost: 2 },
+    {
+      button: doubleTapButton,
+      perk: 'DoubleTap',
+      matches: isPistolCategory(weaponCategory),
+      apCost: getDoubleTapApCost(weapon, player),
+    },
   ];
-  perkActionButtons.forEach(({ button, perk, category, apCost }) => {
+  perkActionButtons.forEach(({ button, perk, matches, apCost }) => {
     if (!button) return;
     const available = hasPerk(player, perk);
     button.style.display = available ? '' : 'none';
     if (!available) return;
+    button.textContent = `${PERK_DB[perk].name} (${apCost} AP)`;
     button.disabled = (
       gameState.currentTurn !== 'player' ||
       player.ap < apCost ||
-      getWeaponCategory(weapon) !== category ||
+      !matches ||
       (weapon && weapon.isJammed) ||
       (perk !== 'Overwatch' && !(weapon && weapon.isLoaded)) ||
       (perk === 'Overwatch' && player.overwatchReady)
@@ -2656,12 +2729,12 @@ function populateEquipmentPanel() {
   updateArmorModSlotVisibility();
 }
 
-// Fire modes depend on the weapon: single-shot weapons cannot burst, and the
+// Fire modes depend on the weapon: only automatic weapons can burst, and the
 // UBGL mode only appears when a grenade launcher is attached.
 function populateFireModeOptions() {
   const weapon = player && player.equippedWeapon;
   const modes = ['Single'];
-  if (!weapon || weapon.magCapacity >= 3) modes.push('Burst');
+  if (weapon && isBurstCapable(weapon) && weapon.magCapacity >= 3) modes.push('Burst');
   if (weapon && weapon.hasAttachment('UBGL')) modes.push('UBGL');
 
   [['fireModePrimary', true], ['fireModeSecondary', false]].forEach(([id, isPrimary]) => {
@@ -3457,8 +3530,11 @@ function playerEndTurn() {
       }
 
       if (enemy.isAlive() && hasLoS && inRange) {
-        while (enemy.ap >= 2) {
+        const shotCost = enemy.equippedWeapon ? getSingleShotApCost(enemy.equippedWeapon, enemy) : 2;
+        while (enemy.ap >= shotCost) {
+          const apBefore = enemy.ap;
           enemy.attack(player);
+          if (enemy.ap === apBefore) break;
         }
       }
     } else {
