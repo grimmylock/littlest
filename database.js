@@ -56,10 +56,10 @@ const PERK_SLOTS_BY_RANK = {
 
 const WEAPON_DB = {
 	melee: {
-		HuntingKnife: { name: 'Hunting Knife', baseDamage: 20, range: 'Adjacent', weightKg: 0.5, tier: 1 },
-		SpetsnazSwitchblade: { name: 'Spetsnaz Switchblade', baseDamage: 25, range: 'Adjacent', weightKg: 0.5, tier: 2 },
-		TacticalAxe: { name: 'Tactical Axe', baseDamage: 30, range: '3.5cm', weightKg: 1.5, tier: 3 },
-		Machete: { name: 'Machete', baseDamage: 35, range: 'Adjacent', weightKg: 1.0, tier: 4 },
+		HuntingKnife: { name: 'Hunting Knife', baseDamage: 20, range: 'Adjacent', weightKg: 0.5, tier: 1, lightBlade: true },
+		SpetsnazSwitchblade: { name: 'Spetsnaz Switchblade', baseDamage: 22, range: 'Adjacent', weightKg: 0.5, tier: 2, lightBlade: true },
+		TacticalAxe: { name: 'Tactical Axe', baseDamage: 28, range: '3.5cm', weightKg: 1.5, tier: 3 },
+		Machete: { name: 'Machete', baseDamage: 30, range: 'Adjacent', weightKg: 1.0, tier: 4 },
 	},
 	sidearm: {
 		PMm: { name: 'PMm', baseDamage: 12, ammoType: '9x18mm', magCapacity: 8, range: '15cm', tier: 1 },
@@ -67,18 +67,22 @@ const WEAPON_DB = {
 		ColtM1911: { name: 'Colt M1911', baseDamage: 16, ammoType: '.45 ACP', magCapacity: 7, range: '15cm', tier: 2 },
 		M1917Revolver: { name: 'M1917 Revolver', baseDamage: 18, ammoType: '.45 ACP', cylinderCapacity: 6, range: '20cm', tier: 1 },
 		SP21Gyurza: { name: 'SP-21 Gyurza', baseDamage: 15, ammoType: '9x21mm', magCapacity: 18, range: '20cm', tier: 3, ignorePhysDRPercent: 0.10 },
-		BlackKite: { name: 'Black Kite', baseDamage: 22, ammoType: '.357 Mag', magCapacity: 9, range: '20cm', tier: 3, highRecoil: true },
 		FN57: { name: 'FN Five-seveN', baseDamage: 14, ammoType: '5.7x28mm', magCapacity: 20, range: '25cm', tier: 4, ignorePhysDRPercent: 0.10 },
-		ChiappaRhino: { name: 'Chiappa Rhino', baseDamage: 20, ammoType: '.357 Mag', cylinderCapacity: 6, range: '25cm', tier: 4, burstCapable: true, burstFireApCost: 3 },
+	},
+	// Magnum-calibre pistols. They hit like a carbine but cost a full 2 AP a shot,
+	// unless the frame tames the recoil (lowBoreAxis).
+	handcannon: {
+		BlackKite: { name: 'Black Kite', baseDamage: 22, ammoType: '.357 Mag', magCapacity: 9, range: '20cm', tier: 3, highRecoil: true },
+		ChiappaRhino: { name: 'Chiappa Rhino', baseDamage: 20, ammoType: '.357 Mag', cylinderCapacity: 6, range: '25cm', tier: 4, lowBoreAxis: true },
 		SteppeEagle: { name: 'Steppe Eagle', baseDamage: 25, ammoType: '.44 Mag', magCapacity: 8, range: '20cm', tier: 4, highRecoil: true },
-		RSh12: { name: 'RSh-12', baseDamage: 40, ammoType: '12.7x55mm', cylinderCapacity: 5, range: '25cm', tier: 5, ignorePhysDRPercent: 0.20 },
+		RSh12: { name: 'RSh-12', baseDamage: 40, ammoType: '12.7x55mm', cylinderCapacity: 5, range: '25cm', tier: 5, ignorePhysDRPercent: 0.20, highRecoil: true },
 	},
 	smg: {
-		SkorpionVz61: { name: 'Skorpion vz. 61', baseDamage: 11, ammoType: '.32 ACP', magCapacity: 20, range: '15cm', tier: 1 },
-		PP19Bizon: { name: 'PP-19 Bizon', baseDamage: 12, ammoType: '9x18mm', magCapacity: 64, range: '20cm', tier: 2 },
-		Viper5: { name: 'Viper 5 (MP5)', baseDamage: 14, ammoType: '9x19mm', magCapacity: 30, range: '25cm', tier: 3 },
-		UMP45: { name: 'UMP-45', baseDamage: 16, ammoType: '.45 ACP', magCapacity: 25, range: '20cm', tier: 3 },
-		MP7: { name: 'MP7', baseDamage: 13, ammoType: '4.6x30mm', magCapacity: 40, range: '25cm', tier: 4, ignorePhysDRPercent: 0.10 },
+		SkorpionVz61: { name: 'Skorpion vz. 61', baseDamage: 11, ammoType: '.32 ACP', magCapacity: 20, range: '15cm', tier: 1, automatic: true },
+		PP19Bizon: { name: 'PP-19 Bizon', baseDamage: 12, ammoType: '9x18mm', magCapacity: 64, range: '20cm', tier: 2, automatic: true },
+		Viper5: { name: 'Viper 5 (MP5)', baseDamage: 14, ammoType: '9x19mm', magCapacity: 30, range: '25cm', tier: 3, automatic: true },
+		UMP45: { name: 'UMP-45', baseDamage: 16, ammoType: '.45 ACP', magCapacity: 25, range: '20cm', tier: 3, automatic: true },
+		MP7: { name: 'MP7', baseDamage: 13, ammoType: '4.6x30mm', magCapacity: 40, range: '25cm', tier: 4, ignorePhysDRPercent: 0.10, automatic: true },
 	},
 	shotgun: {
 		SawedOffTOZ66: { name: 'Sawed-off TOZ-66', baseDamage: 35, ammoType: '12g', actionType: 'Break', magCapacity: 2, range: '10cm', tier: 1 },
@@ -88,24 +92,25 @@ const WEAPON_DB = {
 		Mossberg590: { name: 'Mossberg 590', baseDamage: 30, ammoType: '12g', magCapacity: 8, range: '15cm', tier: 3 },
 		TOZ34: { name: 'TOZ-34', baseDamage: 35, ammoType: '12g', actionType: 'Break', magCapacity: 2, range: '20cm', tier: 3 },
 		Protecta: { name: 'Protecta', baseDamage: 28, ammoType: '12g', cylinderCapacity: 12, range: '15cm', tier: 4, reloadApCost: 2 },
-		SPSA14: { name: 'SPSA14', baseDamage: 30, ammoType: '12g', magCapacity: 8, range: '15cm', tier: 4, burstCapable: true },
-		Saiga12: { name: 'Saiga-12', baseDamage: 28, ammoType: '12g', magCapacity: 10, range: '15cm', tier: 4, magFed: true },
-		Vepr12: { name: 'Vepr-12', baseDamage: 28, ammoType: '12g', magCapacity: 10, range: '20cm', tier: 4, magFed: true },
+		SPSA14: { name: 'SPSA14', baseDamage: 30, ammoType: '12g', magCapacity: 8, range: '15cm', tier: 4, automatic: true },
+		Saiga12: { name: 'Saiga-12', baseDamage: 28, ammoType: '12g', magCapacity: 10, range: '15cm', tier: 4, magFed: true, automatic: true },
+		Vepr12: { name: 'Vepr-12', baseDamage: 28, ammoType: '12g', magCapacity: 10, range: '20cm', tier: 4, magFed: true, automatic: true },
 	},
 	assault: {
-		AKS74U: { name: 'AKS-74U', baseDamage: 18, ammoType: '5.45x39mm', magCapacity: 30, range: '30cm', tier: 1 },
-		SR3MVikhr: { name: 'SR-3M Vikhr', baseDamage: 26, ammoType: '9x39mm', magCapacity: 30, range: '25cm', tier: 2 },
-		AK74: { name: 'AK-74', baseDamage: 22, ammoType: '5.45x39mm', magCapacity: 30, range: '40cm', tier: 2 },
-		AKM: { name: 'AKM', baseDamage: 25, ammoType: '7.62x39mm', magCapacity: 30, range: '40cm', tier: 2 },
-		VLA_ASVal: { name: 'VLA (AS Val)', baseDamage: 28, ammoType: '9x39mm', magCapacity: 20, range: '35cm', tier: 3, innateSuppressor: true },
-		TRs301: { name: 'TRs-301', baseDamage: 24, ammoType: '5.56x45mm', magCapacity: 30, range: '45cm', tier: 3 },
-		G36K: { name: 'G36K', baseDamage: 24, ammoType: '5.56x45mm', magCapacity: 30, range: '45cm', tier: 3 },
-		AK103: { name: 'AK-103', baseDamage: 25, ammoType: '7.62x39mm', magCapacity: 30, range: '45cm', tier: 3 },
-		IL86: { name: 'IL86 (L85A1)', baseDamage: 24, ammoType: '5.56x45mm', magCapacity: 30, range: '45cm', tier: 4 },
-		AK74MONOLITH: { name: 'AK-74 MONOLITH', baseDamage: 22, ammoType: '5.45x39mm', magCapacity: 30, range: '45cm', tier: 4, preAttached: ['Laser','Red Dot'] },
-		AN94: { name: 'AN-94 Abakan', baseDamage: 22, ammoType: '5.45x39mm', magCapacity: 30, range: '45cm', tier: 4, burstFireApCost: 2 },
-		FT200M: { name: 'FT-200M (F2000)', baseDamage: 26, ammoType: '5.56x45mm', magCapacity: 30, range: '50cm', tier: 5 },
-		FN_FAL: { name: 'FN FAL', baseDamage: 30, ammoType: '7.62x51mm', magCapacity: 20, range: '50cm', tier: 4 },
+		AKS74U: { name: 'AKS-74U', baseDamage: 18, ammoType: '5.45x39mm', magCapacity: 30, range: '30cm', tier: 1, automatic: true },
+		SR3MVikhr: { name: 'SR-3M Vikhr', baseDamage: 26, ammoType: '9x39mm', magCapacity: 30, range: '25cm', tier: 2, automatic: true },
+		AK74: { name: 'AK-74', baseDamage: 22, ammoType: '5.45x39mm', magCapacity: 30, range: '40cm', tier: 2, automatic: true },
+		AKM: { name: 'AKM', baseDamage: 25, ammoType: '7.62x39mm', magCapacity: 30, range: '40cm', tier: 2, automatic: true },
+		VLA_ASVal: { name: 'VLA (AS Val)', baseDamage: 28, ammoType: '9x39mm', magCapacity: 20, range: '35cm', tier: 3, innateSuppressor: true, automatic: true },
+		TRs301: { name: 'TRs-301', baseDamage: 24, ammoType: '5.56x45mm', magCapacity: 30, range: '45cm', tier: 3, automatic: true },
+		G36K: { name: 'G36K', baseDamage: 24, ammoType: '5.56x45mm', magCapacity: 30, range: '45cm', tier: 3, automatic: true },
+		AK103: { name: 'AK-103', baseDamage: 25, ammoType: '7.62x39mm', magCapacity: 30, range: '45cm', tier: 3, automatic: true },
+		IL86: { name: 'IL86 (L85A1)', baseDamage: 24, ammoType: '5.56x45mm', magCapacity: 30, range: '45cm', tier: 4, automatic: true },
+		AK74MONOLITH: { name: 'AK-74 MONOLITH', baseDamage: 22, ammoType: '5.45x39mm', magCapacity: 30, range: '45cm', tier: 4, preAttached: ['Laser','Red Dot'], automatic: true },
+		// Hyperburst: two rounds land before recoil is felt, so no Disadvantage.
+		AN94: { name: 'AN-94 Abakan', baseDamage: 22, ammoType: '5.45x39mm', magCapacity: 30, range: '45cm', tier: 4, hyperburst: true, hyperburstRounds: 2, automatic: true },
+		FT200M: { name: 'FT-200M (F2000)', baseDamage: 26, ammoType: '5.56x45mm', magCapacity: 30, range: '50cm', tier: 5, automatic: true },
+		FN_FAL: { name: 'FN FAL', baseDamage: 30, ammoType: '7.62x51mm', magCapacity: 20, range: '50cm', tier: 4, automatic: true },
 	},
 	sniper: {
 		SKS: { name: 'SKS', baseDamage: 30, ammoType: '7.62x39mm', magCapacity: 10, range: '55cm', tier: 2 },
@@ -121,11 +126,11 @@ const WEAPON_DB = {
 		Item62Gauss: { name: 'Item 62 Gauss Rifle', baseDamage: 80, ammoType: '2mm Battery', magCapacity: 10, range: '80cm', tier: 5, ignorePhysDRPercent: 0.80 },
 	},
 	heavy: {
-		M249SAW: { name: 'M249 SAW', baseDamage: 22, ammoType: '5.56x45mm', magCapacity: 200, range: '40cm', tier: 3, maxMpWhileHeld: 2 },
-		RPD: { name: 'RPD', baseDamage: 24, ammoType: '7.62x39mm', magCapacity: 100, range: '40cm', tier: 3, maxMpWhileHeld: 2 },
-		RP74_PKM: { name: 'RP-74 (PKM)', baseDamage: 28, ammoType: '7.62x54mmR', magCapacity: 100, range: '45cm', tier: 4, maxMpWhileHeld: 2 },
-		PKP_Pecheneg: { name: 'PKP Pecheneg', baseDamage: 28, ammoType: '7.62x54mmR', magCapacity: 100, range: '50cm', tier: 4, maxMpWhileHeld: 2, immuneToBurstJams: true },
-		PKP_Pecheneg_Zulu: { name: 'PKP Pecheneg Zulu', baseDamage: 28, ammoType: '7.62x54mmR', magCapacity: 100, range: '50cm', tier: 5, maxMpWhileHeld: 2, preAttached: ['4x Scope','Laser'] },
+		M249SAW: { name: 'M249 SAW', baseDamage: 22, ammoType: '5.56x45mm', magCapacity: 200, range: '40cm', tier: 3, maxMpWhileHeld: 2, automatic: true },
+		RPD: { name: 'RPD', baseDamage: 24, ammoType: '7.62x39mm', magCapacity: 100, range: '40cm', tier: 3, maxMpWhileHeld: 2, automatic: true },
+		RP74_PKM: { name: 'RP-74 (PKM)', baseDamage: 28, ammoType: '7.62x54mmR', magCapacity: 100, range: '45cm', tier: 4, maxMpWhileHeld: 2, automatic: true },
+		PKP_Pecheneg: { name: 'PKP Pecheneg', baseDamage: 28, ammoType: '7.62x54mmR', magCapacity: 100, range: '50cm', tier: 4, maxMpWhileHeld: 2, immuneToBurstJams: true, automatic: true },
+		PKP_Pecheneg_Zulu: { name: 'PKP Pecheneg Zulu', baseDamage: 28, ammoType: '7.62x54mmR', magCapacity: 100, range: '50cm', tier: 5, maxMpWhileHeld: 2, preAttached: ['4x Scope','Laser'], automatic: true },
 	},
 };
 
@@ -236,7 +241,7 @@ const PERK_DB = {
   // Sniper / DMR
   MarksmansFocus: { name: "Marksman's Focus", category: 'Sniper', description: '+2 to attack rolls with sniper rifles.' },
   HighVelocityImpact: { name: 'High-Velocity Impact', category: 'Sniper', description: 'Sniper shots beyond 30cm ignore an extra 20% Phys-DR.' },
-  Overwatch: { name: 'Overwatch', category: 'Sniper', description: 'Hold 2 AP for a reaction shot when an enemy enters line of sight.', activeAction: true },
+  Overwatch: { name: 'Overwatch', category: 'Sniper', description: 'Hold the weapon\'s shot cost in AP for a reaction shot when an enemy enters line of sight.', activeAction: true },
 
   // Assault rifles
   RecoilControl: { name: 'Recoil Control', category: 'Assault Rifles', description: 'Burst fire loses Disadvantage.' },
@@ -244,7 +249,7 @@ const PERK_DB = {
   SuppressiveFire: { name: 'Suppressive Fire', category: 'Assault Rifles', description: '3 AP, 10cm AoE. Targets fail an Agility check or lose 2 AP.', activeAction: true },
 
   // SMG
-  BulletHose: { name: 'Bullet Hose', category: 'SMG', description: 'Burst fire costs 2 AP if the target is within 10cm.' },
+  BulletHose: { name: 'Bullet Hose', category: 'SMG', description: 'SMG bursts within 10cm lose Disadvantage.' },
   RunAndGun: { name: 'Run and Gun', category: 'SMG', description: 'Spend 2 AP to move 2 MP and shoot mid-stride.', activeAction: true },
   HitAndRun: { name: 'Hit and Run', category: 'SMG', description: 'Gain 1 free MP after attacking.' },
 
@@ -258,14 +263,14 @@ const PERK_DB = {
   BuckshotSpread: { name: 'Buckshot Spread', category: 'Shotguns', description: 'A single shot also hits one adjacent target.' },
   StaggeringBlast: { name: 'Staggering Blast', category: 'Shotguns', description: 'Hits within 10cm drain 2 MP from the target.' },
 
-  // Sidearms
+  // Sidearms & hand cannons
   QuickDraw: { name: 'Quick-Draw', category: 'Sidearms', description: 'Swapping weapons costs 0 AP.' },
-  DoubleTap: { name: 'Double Tap', category: 'Sidearms', description: 'Firing twice costs 3 AP.', activeAction: true },
+  DoubleTap: { name: 'Double Tap', category: 'Sidearms', description: 'Once per turn, fire twice for one AP less than two separate shots (1 AP with a sidearm, 3 AP with a hand cannon).', activeAction: true },
   PointBlankExecution: { name: 'Point-Blank Execution', category: 'Sidearms', description: 'Adjacent attacks bypass scatter cover DR.' },
 
   // Melee
-  BladeDancer: { name: 'Blade Dancer', category: 'Melee', description: 'Melee attacks cost 1 AP.' },
-  SilentTakedown: { name: 'Silent Takedown', category: 'Melee', description: 'Melee attacks on unaware or fleeing targets hit automatically, deal double damage and bypass Phys-DR.' },
+  BladeDancer: { name: 'Blade Dancer', category: 'Melee', description: 'Light blades (knife, switchblade) cost 1 AP a swing.' },
+  SilentTakedown: { name: 'Silent Takedown', category: 'Melee', description: 'Melee attacks on unaware or fleeing targets hit automatically, deal +50% damage and ignore half the target\'s Phys-DR.' },
   DesperateParry: { name: 'Desperate Parry', category: 'Melee', description: '1 AP reaction. Agility check to negate incoming melee damage.' },
 
   // Action, economy & survival
