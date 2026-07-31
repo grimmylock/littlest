@@ -35,6 +35,10 @@ const interactButton = document.getElementById('interactButton');
 const reloadButton = document.getElementById('reloadButton');
 const clearJamButton = document.getElementById('clearJamButton');
 const sprintButton = document.getElementById('sprintButton');
+const overwatchButton = document.getElementById('overwatchButton');
+const suppressiveFireButton = document.getElementById('suppressiveFireButton');
+const runAndGunButton = document.getElementById('runAndGunButton');
+const doubleTapButton = document.getElementById('doubleTapButton');
 const endTurnButton = document.getElementById('endTurnButton');
 const combatLog = document.getElementById('combatLog');
 const openTraderBtn = document.getElementById('openTraderBtn');
@@ -66,6 +70,55 @@ function hasPerk(unit, perk) {
 
 // Damage reduction is capped so no build becomes immune to a damage type.
 const MAX_DR = 0.90;
+
+// Suppressive Fire covers a 10cm bubble; pinned targets fail an Agility check.
+const SUPPRESSION_RADIUS_CM = 10;
+const SUPPRESSION_DC = 12;
+
+// Overwatch reaction: the held shot goes off the moment an enemy steps into
+// line of sight and weapon range during the enemy turn.
+function triggerOverwatch(enemy) {
+  if (!player || !player.overwatchReady || !enemy || !enemy.isAlive()) return;
+  const weapon = player.equippedWeapon;
+  if (!weapon || weapon.isJammed || !weapon.isLoaded) return;
+  if (distance(player, enemy) > (weapon.rangeTiles || 1)) return;
+  if (!checkLineOfSight(player.x, player.y, enemy.x, enemy.y)) return;
+
+  player.overwatchReady = false;
+  log(`Overwatch triggers: ${enemy.name} steps into the crosshairs.`);
+  weapon.fire(enemy, 'Single', player.agilityMod);
+  if (!enemy.isAlive()) player.registerKill(enemy);
+  updateUI();
+  render();
+}
+
+// A target that has not spotted its attacker, or is running away from one,
+// counts as being attacked from behind.
+function isUnawareOf(target) {
+  if (!target || target === player) return false;
+  if (target.state === 'fleeing') return true;
+  return !target.isAggroed;
+}
+
+// Desperate Parry: a 1 AP reaction that negates an incoming melee hit.
+function tryDesperateParry(attacker, defender) {
+  if (defender !== player || !hasPerk(defender, 'DesperateParry')) return false;
+  if (defender.ap < 1) {
+    log('Desperate Parry is unavailable: no AP left to react.');
+    return false;
+  }
+  defender.ap -= 1;
+  const dc = 10 + (attacker.agilityMod || 0);
+  const roll = rollD20();
+  const total = roll.chosen + getStatModifier(defender, 'A');
+  log(`Desperate Parry (1 AP): Agility check ${total} vs DC ${dc}.`);
+  if (total >= dc) {
+    log(`The blow from ${attacker.name} is parried and deals no damage.`);
+    return true;
+  }
+  log('The parry fails and the blow lands.');
+  return false;
+}
 
 function tilesToCm(tiles) {
   return tiles * CM_PER_TILE;
@@ -215,6 +268,9 @@ function attemptMove(unit, newX, newY) {
   }
 
   triggerAnomalyIfPresent(unit);
+  if (unit !== player) {
+    triggerOverwatch(unit);
+  }
   return true;
 }
 
@@ -874,6 +930,7 @@ class Weapon {
   }
 
   get isLoaded() {
+    if (getWeaponCategory(this) === 'melee') return true;
     return this.currentMagazine > 0;
   }
 
@@ -952,24 +1009,30 @@ class Weapon {
     const distanceTiles = distance(attacker, target);
     fireMode = fireMode || 'Single';
     const modeName = fireMode === 'Burst' ? 'Burst' : 'Single';
-    const shredder = modeName === 'Burst' && hasPerk(attacker, 'Shredder') && getWeaponCategory(this) === 'heavy';
+    const category = getWeaponCategory(this);
+    const shredder = modeName === 'Burst' && hasPerk(attacker, 'Shredder') && category === 'heavy';
     const burstRounds = Math.max(1, Math.ceil(this.magCapacity * 0.33)) * (shredder ? 2 : 1);
-    const roundsToUse = modeName === 'Burst' ? burstRounds : 1;
+    // Melee weapons swing instead of feeding from a magazine.
+    const roundsToUse = category === 'melee' ? 0 : (modeName === 'Burst' ? burstRounds : 1);
 
     if (this.currentMagazine < roundsToUse) {
       log(`${this.name} does not have enough rounds for ${modeName} fire (${roundsToUse} required).`);
       return {hit: false, noAmmo: true};
     }
 
-    this.currentMagazine -= roundsToUse;
-    log(`${this.name} fires in ${modeName} mode, consuming ${roundsToUse} round${roundsToUse > 1 ? 's' : ''}.`);
+    if (roundsToUse > 0) {
+      this.currentMagazine -= roundsToUse;
+      log(`${this.name} fires in ${modeName} mode, consuming ${roundsToUse} round${roundsToUse > 1 ? 's' : ''}.`);
+    } else {
+      log(`${attacker === player ? 'Player' : attacker.name} strikes with the ${this.name}.`);
+    }
 
     if (!checkLineOfSight(this.owner ? this.owner.x : player.x, this.owner ? this.owner.y : player.y, target.x, target.y)) {
       log('Target obscured - No Line of Sight');
       return {hit: false, noLOS: true};
     }
 
-    const category = getWeaponCategory(this);
+    const silentTakedown = category === 'melee' && hasPerk(attacker, 'SilentTakedown') && isUnawareOf(target);
     const attachmentEffects = this.getAttachmentAttackEffects(distanceTiles);
     let attackModifier = modifier + attachmentEffects.toHit;
     if (hasPerk(attacker, 'MarksmansFocus') && category === 'sniper') {
@@ -988,7 +1051,12 @@ class Weapon {
     if (attachmentEffects.disadvantage) {
       log('Magnified optic at point-blank range imposes Disadvantage.');
     }
-    const result = rollAttack(advantageState, attackModifier, target.ac);
+    const result = silentTakedown
+      ? { hit: true, roll: { chosen: 0, rolls: [0], total: 0 } }
+      : rollAttack(advantageState, attackModifier, target.ac);
+    if (silentTakedown) {
+      log(`Silent Takedown: ${target.name} never sees the strike coming. Automatic hit.`);
+    }
 
     if (this.owner && hasPerk(this.owner, 'ControlledTaps') && result.roll.chosen >= 15) {
       this.owner.ap = Math.min(4, this.owner.ap + 1);
@@ -1010,7 +1078,12 @@ class Weapon {
       return {hit: false};
     }
 
+    if (category === 'melee' && target === player && tryDesperateParry(attacker, target)) {
+      return {hit: false, parried: true};
+    }
+
     let baseDamage = modeName === 'Burst' ? this.baseDamage * 1.5 : this.baseDamage;
+    if (silentTakedown) baseDamage *= 2;
     const closeRange = tilesToCm(distanceTiles) <= 10;
     if (category === 'shotgun' && hasPerk(attacker, 'Breacher') && closeRange) {
       baseDamage += 4;
@@ -1034,8 +1107,9 @@ class Weapon {
     const ignoresCover = this.hasAttachment('ThermalScope');
     const coverBonus = ignoresCover ? 0 : getCoverBonus(attacker, target, this);
     const physDR = getEffectivePhysDR(target, attacker) + coverBonus;
+    const physDRBypass = silentTakedown ? 1 : this.getPhysDRBypass(distanceTiles);
     const damage = calculateDamage(baseDamage, this.currentAmmoType, physDR, 0, {
-      physDRBypass: this.getPhysDRBypass(distanceTiles),
+      physDRBypass,
     });
     target.hp = Math.max(0, target.hp - damage);
 
@@ -1054,14 +1128,14 @@ class Weapon {
     }
 
     log(`${this.name} hits ${target.name} for ${damage} damage using ${this.currentAmmoType} ammo.`);
-    log(`Damage calc: base ${baseDamage.toFixed(1)}, physDR ${physDR.toFixed(2)} (bypass ${(this.getPhysDRBypass(distanceTiles) * 100).toFixed(0)}%) => ${damage}.`);
+    log(`Damage calc: base ${baseDamage.toFixed(1)}, physDR ${physDR.toFixed(2)} (bypass ${(physDRBypass * 100).toFixed(0)}%) => ${damage}.`);
     log(`${target.name} HP is now ${target.hp}.`);
 
     if (category === 'shotgun' && hasPerk(attacker, 'BuckshotSpread')) {
       const splash = enemies.find((e) => e !== target && e.isAlive() && isAdjacent(e, target));
       if (splash) {
         const splashDamage = calculateDamage(baseDamage * 0.5, this.currentAmmoType, getEffectivePhysDR(splash, attacker), 0, {
-          physDRBypass: this.getPhysDRBypass(distanceTiles),
+          physDRBypass,
         });
         splash.hp = Math.max(0, splash.hp - splashDamage);
         log(`Buckshot Spread also hits ${splash.name} for ${splashDamage} damage.`);
@@ -1218,6 +1292,7 @@ class Player {
     this.artifactBleedReduction = 0;
     this.artifactBleedImmune = false;
     this.blackStarCharges = 0;
+    this.overwatchReady = false;
     this.hunger = 10; // 0-10 scale, depletes with movement/travel
     this.thirst = 10;
     this.tiredness = 10;
@@ -1532,9 +1607,11 @@ class Player {
       apCost += 1;
     }
     const shredder = fireMode === 'Burst' && hasPerk(this, 'Shredder') && category === 'heavy';
-    const roundsToUse = fireMode === 'Burst'
-      ? Math.max(1, Math.ceil(weapon.magCapacity * 0.33)) * (shredder ? 2 : 1)
-      : 1;
+    const roundsToUse = category === 'melee'
+      ? 0
+      : (fireMode === 'Burst'
+        ? Math.max(1, Math.ceil(weapon.magCapacity * 0.33)) * (shredder ? 2 : 1)
+        : 1);
 
     if (weapon.isJammed) {
       log('Weapon is jammed. Clear jam before attacking.');
@@ -1621,6 +1698,189 @@ class Player {
     this.mp += gained;
     log(`Player sprints for ${apCost} AP and gains ${gained} MP.`);
     updateUI();
+  }
+
+  // Overwatch: hold AP during your turn to take a reaction shot when an
+  // enemy moves into line of sight during theirs.
+  setOverwatch() {
+    if (gameState.currentTurn !== 'player') {
+      log('Cannot set overwatch outside your turn.');
+      return;
+    }
+    if (!hasPerk(this, 'Overwatch')) {
+      log('Overwatch requires the Overwatch perk.');
+      return;
+    }
+    const weapon = this.equippedWeapon;
+    if (getWeaponCategory(weapon) !== 'sniper') {
+      log('Overwatch requires a sniper rifle.');
+      return;
+    }
+    if (this.overwatchReady) {
+      log('Overwatch is already being held.');
+      return;
+    }
+    const apCost = 2 + (this.isDepleted() ? 1 : 0);
+    if (this.ap < apCost) {
+      log(`Not enough AP for Overwatch. ${apCost} AP required.`);
+      return;
+    }
+    this.ap -= apCost;
+    this.overwatchReady = true;
+    log(`Overwatch set: holding ${apCost} AP for a reaction shot.`);
+    updateUI();
+  }
+
+  // Suppressive Fire: area denial that strips AP instead of dealing damage.
+  suppressiveFire(centerTarget) {
+    if (gameState.currentTurn !== 'player') {
+      log('Cannot lay down suppressive fire outside your turn.');
+      return;
+    }
+    if (!hasPerk(this, 'SuppressiveFire')) {
+      log('Suppressive Fire requires the Suppressive Fire perk.');
+      return;
+    }
+    const weapon = this.equippedWeapon;
+    if (getWeaponCategory(weapon) !== 'assault') {
+      log('Suppressive Fire requires an assault rifle.');
+      return;
+    }
+    if (weapon.isJammed) {
+      log('Weapon is jammed. Clear jam before suppressing.');
+      return;
+    }
+    const center = centerTarget || getTargetInRange();
+    if (!center) {
+      log('No target in range to suppress.');
+      return;
+    }
+    const apCost = 3 + (this.isDepleted() ? 1 : 0);
+    if (this.ap < apCost) {
+      log(`Not enough AP for Suppressive Fire. ${apCost} AP required.`);
+      return;
+    }
+    const rounds = Math.max(1, Math.ceil(weapon.magCapacity * 0.33));
+    if (weapon.currentMagazine < rounds) {
+      log(`Suppressive Fire needs ${rounds} rounds in the magazine.`);
+      return;
+    }
+
+    this.ap -= apCost;
+    weapon.currentMagazine -= rounds;
+    const radiusTiles = Math.max(1, Math.round(cmToTiles(SUPPRESSION_RADIUS_CM)));
+    log(`Suppressive fire sprays ${rounds} rounds across ${SUPPRESSION_RADIUS_CM}cm around (${center.x}, ${center.y}).`);
+
+    enemies
+      .filter((enemy) => enemy.isAlive() && distance(enemy, center) <= radiusTiles)
+      .forEach((enemy) => {
+        const roll = rollD20();
+        const total = roll.chosen + (enemy.agilityMod || 0);
+        if (total >= SUPPRESSION_DC) {
+          log(`${enemy.name} keeps their nerve (Agility ${total} vs DC ${SUPPRESSION_DC}).`);
+          return;
+        }
+        enemy.ap = Math.max(0, enemy.ap - 2);
+        enemy.pendingApDrain = (enemy.pendingApDrain || 0) + 2;
+        log(`${enemy.name} is pinned down (Agility ${total} vs DC ${SUPPRESSION_DC}) and loses 2 AP.`);
+      });
+
+    if (!weapon.isSilenced) tickAmbientSpawns();
+    updateUI();
+    render();
+  }
+
+  // Run and Gun: move and shoot as a single action.
+  runAndGun(target) {
+    if (gameState.currentTurn !== 'player') {
+      log('Cannot run and gun outside your turn.');
+      return;
+    }
+    if (!hasPerk(this, 'RunAndGun')) {
+      log('Run and Gun requires the Run and Gun perk.');
+      return;
+    }
+    const weapon = this.equippedWeapon;
+    if (getWeaponCategory(weapon) !== 'smg') {
+      log('Run and Gun requires a submachine gun.');
+      return;
+    }
+    if (weapon.isJammed) {
+      log('Weapon is jammed. Clear jam before firing.');
+      return;
+    }
+    if (!weapon.isLoaded) {
+      log('Magazine is empty.');
+      return;
+    }
+    const apCost = 2 + (this.isDepleted() ? 1 : 0);
+    if (this.ap < apCost) {
+      log(`Not enough AP for Run and Gun. ${apCost} AP required.`);
+      return;
+    }
+
+    this.ap -= apCost;
+    this.mp += 2;
+    log(`Run and Gun: ${apCost} AP for 2 MP and a shot on the move.`);
+
+    const victim = target || getTargetInRange();
+    if (!victim) {
+      log('No target in range yet - use the 2 MP to close in.');
+      updateUI();
+      return;
+    }
+    const wasAlive = victim.isAlive();
+    weapon.fire(victim, 'Single', this.agilityMod);
+    if (!weapon.isSilenced) tickAmbientSpawns();
+    if (wasAlive && !victim.isAlive()) this.registerKill(victim);
+    updateUI();
+    render();
+  }
+
+  // Double Tap: two sidearm shots for the price of one and a half.
+  doubleTap(target) {
+    if (gameState.currentTurn !== 'player') {
+      log('Cannot double tap outside your turn.');
+      return;
+    }
+    if (!hasPerk(this, 'DoubleTap')) {
+      log('Double Tap requires the Double Tap perk.');
+      return;
+    }
+    const weapon = this.equippedWeapon;
+    if (getWeaponCategory(weapon) !== 'sidearm') {
+      log('Double Tap requires a sidearm.');
+      return;
+    }
+    if (weapon.isJammed) {
+      log('Weapon is jammed. Clear jam before firing.');
+      return;
+    }
+    const apCost = 3 + (this.isDepleted() ? 1 : 0);
+    if (this.ap < apCost) {
+      log(`Not enough AP for Double Tap. ${apCost} AP required.`);
+      return;
+    }
+    if (weapon.currentMagazine < 2) {
+      log('Double Tap needs 2 rounds in the magazine.');
+      return;
+    }
+    const victim = target || getTargetInRange();
+    if (!victim) {
+      log('No enemy in range to attack.');
+      return;
+    }
+
+    this.ap -= apCost;
+    log('Double Tap: two aimed shots in quick succession.');
+    for (let shot = 0; shot < 2; shot += 1) {
+      if (!victim.isAlive() || weapon.isJammed || !weapon.isLoaded) break;
+      weapon.fire(victim, 'Single', this.agilityMod);
+      if (!victim.isAlive()) this.registerKill(victim);
+    }
+    if (!weapon.isSilenced) tickAmbientSpawns();
+    updateUI();
+    render();
   }
 
   registerKill(target) {
@@ -1797,6 +2057,11 @@ class Mutant {
     const result = rollAttack(advantage ? 'advantage' : 'standard', attackMod, target.ac);
 
     if (result.hit) {
+      if (tryDesperateParry(this, target)) {
+        updateUI();
+        render();
+        return;
+      }
       const damage = calculateDamage(this.attackDamage, 'Standard', getEffectivePhysDR(target, this), 0);
       target.hp = Math.max(0, target.hp - damage);
       log(`${this.name} hits Player for ${damage} damage after armor. Player HP is now ${target.hp}.`);
@@ -2252,6 +2517,28 @@ function updateUI() {
   if (sprintButton) {
     sprintButton.disabled = gameState.currentTurn !== 'player' || (player && player.ap < 2);
   }
+
+  // Perk-granted actions only appear once the perk is slotted.
+  const perkActionButtons = [
+    { button: overwatchButton, perk: 'Overwatch', category: 'sniper', apCost: 2 },
+    { button: suppressiveFireButton, perk: 'SuppressiveFire', category: 'assault', apCost: 3 },
+    { button: runAndGunButton, perk: 'RunAndGun', category: 'smg', apCost: 2 },
+    { button: doubleTapButton, perk: 'DoubleTap', category: 'sidearm', apCost: 3 },
+  ];
+  perkActionButtons.forEach(({ button, perk, category, apCost }) => {
+    if (!button) return;
+    const available = hasPerk(player, perk);
+    button.style.display = available ? '' : 'none';
+    if (!available) return;
+    button.disabled = (
+      gameState.currentTurn !== 'player' ||
+      player.ap < apCost ||
+      getWeaponCategory(weapon) !== category ||
+      (weapon && weapon.isJammed) ||
+      (perk !== 'Overwatch' && !(weapon && weapon.isLoaded)) ||
+      (perk === 'Overwatch' && player.overwatchReady)
+    );
+  });
 }
 
 // PDA / Tab UI initialization
@@ -2931,12 +3218,44 @@ function initEquipment() {
   armorSelect.addEventListener('change', (e) => equipItem('armor', e.target.value));
 }
 
+// Holstering one weapon for another mid-fight costs an action, unless the
+// stalker has trained the draw.
+function chargeWeaponSwap() {
+  const inCombat = typeof gameMode !== 'undefined'
+    && gameMode !== 'OVERWORLD'
+    && enemies.some((enemy) => enemy.isAlive() && enemy.isAggroed);
+  if (!player.equippedWeapon || !inCombat) return true;
+  if (gameState.currentTurn !== 'player') {
+    log('Cannot swap weapons outside your turn.');
+    return false;
+  }
+  const apCost = hasPerk(player, 'QuickDraw') ? 0 : 1;
+  if (player.ap < apCost) {
+    log(`Not enough AP to swap weapons. ${apCost} AP required.`);
+    return false;
+  }
+  player.ap -= apCost;
+  log(apCost === 0 ? 'Quick-Draw: weapon swapped for free.' : 'Swapping weapons costs 1 AP.');
+  return true;
+}
+
+function syncWeaponSelectToEquipped() {
+  if (!weaponSelect) return;
+  const equippedKey = player.equippedWeapon && player.equippedWeapon.selectKey;
+  if (equippedKey) weaponSelect.value = equippedKey;
+}
+
 function equipItem(type, value) {
   if (!value) return;
   const [group, key] = value.split('|');
   if (type === 'weapon') {
     const db = WEAPON_DB[group] && WEAPON_DB[group][key];
     if (!db) return;
+    if (!chargeWeaponSwap()) {
+      syncWeaponSelectToEquipped();
+      updateUI();
+      return;
+    }
     const mag = db.magCapacity || db.cylinderCapacity || db.mag || 0;
     const ammoType = db.ammoType || 'Standard';
     const weapon = new Weapon(db.name || key, db.baseDamage || 1, mag, 'Standard', {
@@ -2948,6 +3267,7 @@ function equipItem(type, value) {
     // attach DB metadata so weapon behaviors (ignorePhysDRPercent, maxMpWhileHeld, etc.) are honored
     weapon.db = db;
     weapon.rangeTiles = parseRangeToTiles(db.range);
+    weapon.selectKey = value;
     applyPreAttachedAttachments(weapon);
     player.equippedWeapon = weapon;
     log(`Equipped weapon: ${weapon.name} (range ${weapon.rangeTiles} tiles).`);
@@ -3115,6 +3435,7 @@ function playerEndTurn() {
     // 3. Combat Execution (Aggroed)
     if (enemy instanceof HumanEnemy) {
       enemy.mp = enemy.rankData.mp;
+      enemy.ap = enemy.rankData.ap;
       processTurnStart(enemy);
       
       enemy.checkMorale(player);
@@ -3199,6 +3520,10 @@ function playerEndTurn() {
     return;
   }
 
+  if (player.overwatchReady) {
+    player.overwatchReady = false;
+    log('Overwatch was never triggered and lapses.');
+  }
   player.ap = 4 + (player.artifactApBonus || 0);
   player.applyCarryEffects();
   player.mp = player.maxMP;
@@ -3278,6 +3603,22 @@ if (sprintButton) {
   sprintButton.addEventListener('click', () => {
     player.sprint();
   });
+}
+
+if (overwatchButton) {
+  overwatchButton.addEventListener('click', () => player.setOverwatch());
+}
+
+if (suppressiveFireButton) {
+  suppressiveFireButton.addEventListener('click', () => player.suppressiveFire());
+}
+
+if (runAndGunButton) {
+  runAndGunButton.addEventListener('click', () => player.runAndGun());
+}
+
+if (doubleTapButton) {
+  doubleTapButton.addEventListener('click', () => player.doubleTap());
 }
 
 canvas.addEventListener('click', (event) => {

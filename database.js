@@ -231,21 +231,21 @@ const INTERACTIVE_OBJECT_DB = {
 };
 
 // category is used to group perks in the character panel.
-// simulated: false means the perk is selectable but its effect is not modelled yet.
+// activeAction: true marks perks that add their own button to the combat panel.
 const PERK_DB = {
   // Sniper / DMR
   MarksmansFocus: { name: "Marksman's Focus", category: 'Sniper', description: '+2 to attack rolls with sniper rifles.' },
   HighVelocityImpact: { name: 'High-Velocity Impact', category: 'Sniper', description: 'Sniper shots beyond 30cm ignore an extra 20% Phys-DR.' },
-  Overwatch: { name: 'Overwatch', category: 'Sniper', description: 'Hold 2 AP for a reaction shot when an enemy enters line of sight.', simulated: false },
+  Overwatch: { name: 'Overwatch', category: 'Sniper', description: 'Hold 2 AP for a reaction shot when an enemy enters line of sight.', activeAction: true },
 
   // Assault rifles
   RecoilControl: { name: 'Recoil Control', category: 'Assault Rifles', description: 'Burst fire loses Disadvantage.' },
   ControlledTaps: { name: 'Controlled Taps', category: 'Assault Rifles', description: 'Regain 1 AP on attack rolls of natural 15+.' },
-  SuppressiveFire: { name: 'Suppressive Fire', category: 'Assault Rifles', description: '3 AP, 10cm AoE. Targets fail an Agility check or lose 2 AP.', simulated: false },
+  SuppressiveFire: { name: 'Suppressive Fire', category: 'Assault Rifles', description: '3 AP, 10cm AoE. Targets fail an Agility check or lose 2 AP.', activeAction: true },
 
   // SMG
   BulletHose: { name: 'Bullet Hose', category: 'SMG', description: 'Burst fire costs 2 AP if the target is within 10cm.' },
-  RunAndGun: { name: 'Run and Gun', category: 'SMG', description: 'Spend 2 AP to move 2 MP and shoot mid-stride.', simulated: false },
+  RunAndGun: { name: 'Run and Gun', category: 'SMG', description: 'Spend 2 AP to move 2 MP and shoot mid-stride.', activeAction: true },
   HitAndRun: { name: 'Hit and Run', category: 'SMG', description: 'Gain 1 free MP after attacking.' },
 
   // HMG
@@ -259,14 +259,14 @@ const PERK_DB = {
   StaggeringBlast: { name: 'Staggering Blast', category: 'Shotguns', description: 'Hits within 10cm drain 2 MP from the target.' },
 
   // Sidearms
-  QuickDraw: { name: 'Quick-Draw', category: 'Sidearms', description: 'Swapping weapons costs 0 AP.', simulated: false },
-  DoubleTap: { name: 'Double Tap', category: 'Sidearms', description: 'Firing twice costs 3 AP.', simulated: false },
+  QuickDraw: { name: 'Quick-Draw', category: 'Sidearms', description: 'Swapping weapons costs 0 AP.' },
+  DoubleTap: { name: 'Double Tap', category: 'Sidearms', description: 'Firing twice costs 3 AP.', activeAction: true },
   PointBlankExecution: { name: 'Point-Blank Execution', category: 'Sidearms', description: 'Adjacent attacks bypass scatter cover DR.' },
 
   // Melee
   BladeDancer: { name: 'Blade Dancer', category: 'Melee', description: 'Melee attacks cost 1 AP.' },
-  SilentTakedown: { name: 'Silent Takedown', category: 'Melee', description: 'Attacks from behind hit automatically, deal double damage and bypass Phys-DR.', simulated: false },
-  DesperateParry: { name: 'Desperate Parry', category: 'Melee', description: '1 AP reaction. Agility check to negate incoming melee damage.', simulated: false },
+  SilentTakedown: { name: 'Silent Takedown', category: 'Melee', description: 'Melee attacks on unaware or fleeing targets hit automatically, deal double damage and bypass Phys-DR.' },
+  DesperateParry: { name: 'Desperate Parry', category: 'Melee', description: '1 AP reaction. Agility check to negate incoming melee damage.' },
 
   // Action, economy & survival
   CombatMedic: { name: 'Combat Medic', category: 'Survival', description: 'Medkits and stimpacks cost 1 AP and restore +20 HP.' },
