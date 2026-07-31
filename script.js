@@ -47,6 +47,12 @@ const gameState = {
 
 let terrainMap = [];
 
+let macroState = {
+  currentZoneId: 'perimeter',
+  discoveredHiddenNodes: [],
+  artifactRolledZones: [],
+};
+
 function hasPerk(unit, perk) {
   if (!unit) return false;
   if (Array.isArray(unit.activePerks)) return unit.activePerks.includes(perk);
@@ -183,7 +189,10 @@ function getCoverBonus(attacker, target, weapon) {
 
 // Game mode: 'TACTICAL' or 'OVERWORLD'
 let gameMode = 'TACTICAL';
-function updateSectorUI() { if (typeof renderMapUI === 'function') renderMapUI(); }
+function updateSectorUI() {
+  if (typeof renderMapUI === 'function') renderMapUI();
+  if (typeof updateUI === 'function') updateUI();
+}
 
 const toggleViewButton = document.getElementById('toggleViewButton');
 if (toggleViewButton) {
@@ -292,15 +301,29 @@ function getSelectedAmmoType() {
   return ammoSelect.value || 'Standard';
 }
 
+// Stats are stored as S/P/A/I, while databases refer to them by full name.
+const STAT_KEYS = {
+  Strength: 'S',
+  Perception: 'P',
+  Agility: 'A',
+  Intelligence: 'I',
+};
+
+function resolveStatKey(stat) {
+  if (typeof stat !== 'string') return null;
+  return STAT_KEYS[stat] || stat;
+}
+
 function getStatModifier(unit, stat) {
-  if (!unit || !unit.stats || typeof stat !== 'string') return 0;
-  const value = unit.stats[stat] || 0;
+  const key = resolveStatKey(stat);
+  if (!unit || !unit.stats || !key) return 0;
+  const value = unit.stats[key] || 0;
   return Math.floor((value - 10) / 2);
 }
 
 function rollSkillCheck(unit, stat, targetDC, options = {}) {
   const statName = Array.isArray(stat) ? stat : [stat];
-  const selectedStat = statName.find((s) => unit.stats && typeof unit.stats[s] === 'number');
+  const selectedStat = statName.find((s) => unit.stats && typeof unit.stats[resolveStatKey(s)] === 'number');
   const modifier = getStatModifier(unit, selectedStat || statName[0]);
   const roll = rollD20(options);
   const total = roll.chosen + modifier;
@@ -863,6 +886,17 @@ class Weapon {
   }
 }
 
+// EXP thresholds for stalker rank progression.
+const RANK_PROGRESSION = [
+  { rank: 'Rookie', exp: 0 },
+  { rank: 'Experienced', exp: 100 },
+  { rank: 'Professional', exp: 300 },
+  { rank: 'Veteran', exp: 600 },
+  { rank: 'Expert', exp: 1000 },
+  { rank: 'Master', exp: 1500 },
+  { rank: 'Legend', exp: 2500 },
+];
+
 class Player {
   constructor() {
     this.x = 2;
@@ -1156,7 +1190,12 @@ class Player {
     }
 
     this.ap -= apCost;
+    const targetWasAlive = target.isAlive();
     const result = weapon.fire(target, fireMode, this.agilityMod);
+
+    if (targetWasAlive && !target.isAlive()) {
+      this.awardKillExp(target);
+    }
 
     if (result.jammed) {
       log('Weapon jammed during the attack. Clear jam before firing again.');
@@ -1164,6 +1203,21 @@ class Player {
 
     updateUI();
     render();
+  }
+
+  awardKillExp(target) {
+    const exp = Math.max(1, Math.round((target.maxHp || 30) / 5));
+    this.exp += exp;
+    log(`Gained ${exp} EXP for defeating ${target.name}. Total EXP: ${this.exp}.`);
+    this.updateRank();
+  }
+
+  updateRank() {
+    const nextRank = RANK_PROGRESSION.filter((entry) => this.exp >= entry.exp).pop();
+    if (nextRank && nextRank.rank !== this.rank) {
+      this.rank = nextRank.rank;
+      log(`Stalker rank increased to ${this.rank}.`);
+    }
   }
 
   reloadWeapon() {
@@ -1420,7 +1474,7 @@ class HumanEnemy extends Mutant {
 }
 
 const player = new Player();
-const enemies = [createMutantFromDb(MUTANT_DB.tier1.BlindDog, 10, 10)];
+const enemies = [createMutantFromDb(MUTANT_DB.tier1.BlindMaw, 10, 10)];
 
 function createMutantFromDb(dbEntry, x, y) {
   if (!dbEntry) return new Mutant('Mutant', x, y);
@@ -1658,6 +1712,17 @@ function updateUI() {
   const carryText = `${carryKg.toFixed(1)} / ${cap} kg`;
   const carryEl = document.getElementById('carryValue');
   if (carryEl) carryEl.textContent = carryText;
+  const expEl = document.getElementById('expValue');
+  if (expEl) expEl.textContent = player.exp;
+  const rankEl = document.getElementById('rankValue');
+  if (rankEl) rankEl.textContent = player.rank;
+  const currentZone = MACRO_MAP_DB.find((z) => z.id === macroState.currentZoneId);
+  if (currentZone) {
+    const sectorEl = document.getElementById('sectorValue');
+    if (sectorEl) sectorEl.textContent = `${currentZone.name} (Tier ${currentZone.tier})`;
+    const sectorNameEl = document.getElementById('sectorName');
+    if (sectorNameEl) sectorNameEl.textContent = currentZone.name;
+  }
   const ruEl = document.getElementById('ruValue');
   if (ruEl) ruEl.textContent = (player && player.ru) || 0;
 
@@ -1786,7 +1851,10 @@ function populateEquipmentPanel() {
     const o1 = document.createElement('option'); o1.value = t; o1.textContent = t; if (ammoP) ammoP.appendChild(o1);
     const o2 = document.createElement('option'); o2.value = t; o2.textContent = t; if (ammoS) ammoS.appendChild(o2);
   });
-  ['Single','Burst','Auto'].forEach((m)=>{ const o=document.createElement('option'); o.value=m; o.textContent=m; if (fireP) fireP.appendChild(o); if (fireS) fireS.appendChild(o); });
+  ['Single','Burst','Auto'].forEach((m)=>{
+    const o1=document.createElement('option'); o1.value=m; o1.textContent=m; if (fireP) fireP.appendChild(o1);
+    const o2=document.createElement('option'); o2.value=m; o2.textContent=m; if (fireS) fireS.appendChild(o2);
+  });
 
   if (bodySuit) bodySuit.addEventListener('change', (e)=> { equipItem('armor', e.target.value); updateArmorModSlotVisibility(); });
   if (primary) primary.addEventListener('change', (e)=> equipItem('weapon', e.target.value));
@@ -2566,8 +2634,14 @@ endTurnButton.addEventListener('click', () => {
   playerEndTurn();
 });
 
+if (interactButton) {
+  interactButton.addEventListener('click', () => {
+    attemptInteract(player);
+  });
+}
+
 const SHOP_ITEMS = [
-  { id: 'medkit', name: 'Medkit', price: 100, weightKg: 1.0, type: 'consumable' },
+  { id: 'basicMedkit', name: 'Basic Medkit', price: 100, weightKg: 1.0, type: 'consumable' },
   { id: 'mre', name: 'MRE (Food)', price: 50, weightKg: 0.5, type: 'consumable' },
   { id: 'ammo_standard', name: 'Ammo Box (Standard) x30', price: 150, weightKg: 1.0, type: 'ammo', ammoType: 'Standard', rounds: 30 },
   { id: 'backpack_small', name: 'Small Canvas Sack (+10kg)', price: 80, weightKg: 0.5, type: 'backpack', capacityBonus: 10 },
@@ -2633,7 +2707,7 @@ function buyItem(itemId) {
     player.addItem({ id: it.id, name: it.name, weightKg: it.weightKg || 0, qty: 1, type: it.type, price: it.price });
     log(`Bought ${it.name} and added to inventory.`);
   }
-  updateRuDisplay(); updatePlayerInventoryUI(); player.applyCarryEffects(); updateSectorUI();
+  updateRuDisplay(); updatePlayerInventoryUI(); populateConsumablesList(); player.applyCarryEffects(); updateSectorUI();
 }
 
 function updatePlayerInventoryUI() {
@@ -2664,12 +2738,6 @@ function updatePlayerInventoryUI() {
   ammoDiv.textContent = 'Ammo Stash: ' + JSON.stringify(player.inventory.ammoReserve);
   playerInventoryDiv.appendChild(ammoDiv);
 }
-
-let macroState = {
-    currentZoneId: "perimeter",
-    discoveredHiddenNodes: [],
-    artifactRolledZones: []
-};
 
 function travelToSector(targetZoneId) {
     const currentZone = MACRO_MAP_DB.find(z => z.id === macroState.currentZoneId);
