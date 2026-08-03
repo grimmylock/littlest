@@ -72,7 +72,7 @@ const WEAPON_DB = {
 		G36K: { name: 'G36K', baseDamage: 24, ammoType: '5.56x45mm', magCapacity: 30, range: '45cm', tier: 3 },
 		AK103: { name: 'AK-103', baseDamage: 25, ammoType: '7.62x39mm', magCapacity: 30, range: '45cm', tier: 3 },
 		IL86: { name: 'IL86 (L85A1)', baseDamage: 24, ammoType: '5.56x45mm', magCapacity: 30, range: '45cm', tier: 4 },
-		AK74MONOLITH: { name: 'AK-74 MONOLITH', baseDamage: 22, ammoType: '5.45x39mm', magCapacity: 30, range: '45cm', tier: 4, preAttached: ['Laser','Red Dot'] },
+		AK74OBELISK: { name: 'AK-74 OBELISK', baseDamage: 22, ammoType: '5.45x39mm', magCapacity: 30, range: '45cm', tier: 4, preAttached: ['Laser','Red Dot'] },
 		AN94: { name: 'AN-94 Abakan', baseDamage: 22, ammoType: '5.45x39mm', magCapacity: 30, range: '45cm', tier: 4, burstFireApCost: 2 },
 		FT200M: { name: 'FT-200M (F2000)', baseDamage: 26, ammoType: '5.56x45mm', magCapacity: 30, range: '50cm', tier: 5 },
 		FN_FAL: { name: 'FN FAL', baseDamage: 30, ammoType: '7.62x51mm', magCapacity: 20, range: '50cm', tier: 4 },
@@ -240,50 +240,50 @@ const ARTIFACT_DB = {
 const ARMOR_DB = {
 	tier1: {
 		LeatherJacket: { name: 'Leather Jacket', physDR: 0.1, anomDR: 0.05, beltSlots: 1, modSlots: 1, mp: 4 },
-		BanditJacket: { name: 'Bandit Jacket', physDR: 0.1, anomDR: 0.1, beltSlots: 1, modSlots: 1, mp: 4, weightKg: 5 },
+		RaiderJacket: { name: 'Raider Jacket', physDR: 0.1, anomDR: 0.1, beltSlots: 1, modSlots: 1, mp: 4, weightKg: 5 },
 		HeavyTrenchcoat: { name: 'Heavy Trenchcoat', physDR: 0.15, anomDR: 0.1, beltSlots: 2, modSlots: 1, mp: 4 },
 		CSNoviceSuit: { name: 'CS Novice Suit', physDR: 0.12, anomDR: 0.2, beltSlots: 2, modSlots: 1, mp: 4 },
 		ScrapPlatedVest: { name: 'Scrap-Plated Vest', physDR: 0.2, anomDR: 0.05, beltSlots: 0, modSlots: 1, mp: 3 },
 	},
 	tier2: {
-		WindOfFreedom: { name: 'Wind of Freedom', physDR: 0.15, anomDR: 0.25, beltSlots: 3, modSlots: 2, mp: 4 },
+		WindOfLiberty: { name: 'Wind of Liberty', physDR: 0.15, anomDR: 0.25, beltSlots: 3, modSlots: 2, mp: 4 },
 		CS1Recon: { name: 'CS-1 Recon', physDR: 0.2, anomDR: 0.3, beltSlots: 3, modSlots: 2, mp: 4 },
 		MercLight: { name: 'Merc Light', physDR: 0.2, anomDR: 0.15, beltSlots: 2, modSlots: 2, mp: 4 },
 		SunriseSuit: { name: 'Sunrise Suit', physDR: 0.25, anomDR: 0.25, beltSlots: 2, modSlots: 2, mp: 4 },
-		BanditStitchedCoat: { name: 'Bandit Stitched Coat', physDR: 0.25, anomDR: 0.15, beltSlots: 1, modSlots: 2, mp: 4 },
+		RaiderStitchedCoat: { name: 'Raider Stitched Coat', physDR: 0.25, anomDR: 0.15, beltSlots: 1, modSlots: 2, mp: 4 },
 		PS5MUniversal: { name: 'PS5-M Universal', physDR: 0.3, anomDR: 0.1, beltSlots: 1, modSlots: 2, mp: 4 },
 		NBCSuit: { name: 'NBC Suit', physDR: 0.25, anomDR: 0.5, beltSlots: 1, modSlots: 1, mp: 3, note: 'Gas Hood' },
-		MonolithPatrol: { name: 'Monolith Patrol', physDR: 0.35, anomDR: 0.4, beltSlots: 1, modSlots: 1, mp: 3 },
+		ObeliskPatrol: { name: 'Obelisk Patrol', physDR: 0.35, anomDR: 0.4, beltSlots: 1, modSlots: 1, mp: 3 },
 	},
 	tier3: {
 		SSP99Ecologist: { name: 'SSP-99 Ecologist', physDR: 0.1, anomDR: 0.7, beltSlots: 4, modSlots: 1, mp: 4, immuneToToxic: true },
-		UNISGScout: { name: 'UNISG Scout', physDR: 0.25, anomDR: 0.3, beltSlots: 3, modSlots: 2, mp: 4 },
+		IZCScout: { name: 'IZC Scout', physDR: 0.25, anomDR: 0.3, beltSlots: 3, modSlots: 2, mp: 4 },
 		SEVASuit: { name: 'SEVA Suit', physDR: 0.3, anomDR: 0.8, beltSlots: 3, modSlots: 3, mp: 4, note: 'Integrated Thermal' },
-		GuardianOfFreedom: { name: 'Guardian of Freedom', physDR: 0.35, anomDR: 0.35, beltSlots: 3, modSlots: 2, mp: 4 },
+		GuardianOfLiberty: { name: 'Guardian of Liberty', physDR: 0.35, anomDR: 0.35, beltSlots: 3, modSlots: 2, mp: 4 },
 		MercACEBase: { name: 'Merc ACE Base', physDR: 0.35, anomDR: 0.3, beltSlots: 3, modSlots: 3, mp: 4 },
-		MonolithScientific: { name: 'Monolith Scientific', physDR: 0.35, anomDR: 0.6, beltSlots: 2, modSlots: 2, mp: 4 },
-		PSZ9dDuty: { name: 'PSZ-9d Duty', physDR: 0.45, anomDR: 0.15, beltSlots: 1, modSlots: 2, mp: 3 },
+		ObeliskScientific: { name: 'Obelisk Scientific', physDR: 0.35, anomDR: 0.6, beltSlots: 2, modSlots: 2, mp: 4 },
+		PSZ9dSentinel: { name: 'PSZ-9d Sentinel', physDR: 0.45, anomDR: 0.15, beltSlots: 1, modSlots: 2, mp: 3 },
 		Berill5M: { name: 'Berill-5M', physDR: 0.5, anomDR: 0.15, beltSlots: 1, modSlots: 2, mp: 3 },
-		BanditVeteranCoat: { name: 'Bandit Veteran Coat', physDR: 0.35, anomDR: 0.2, beltSlots: 2, modSlots: 2, mp: 4 },
+		RaiderVeteranCoat: { name: 'Raider Veteran Coat', physDR: 0.35, anomDR: 0.2, beltSlots: 2, modSlots: 2, mp: 4 },
 	},
 	tier4: {
 		SSP99MEmerald: { name: 'SSP-99M Emerald', physDR: 0.2, anomDR: 0.8, beltSlots: 5, modSlots: 2, mp: 4 },
 		CS3aPathfinder: { name: 'CS-3a Pathfinder', physDR: 0.3, anomDR: 0.6, beltSlots: 4, modSlots: 3, mp: 4 },
 		MercACEScientific: { name: 'Merc ACE Scientific', physDR: 0.4, anomDR: 0.45, beltSlots: 4, modSlots: 3, mp: 4 },
-		DutyVanguard: { name: 'Duty Vanguard', physDR: 0.45, anomDR: 0.3, beltSlots: 2, modSlots: 3, mp: 4 },
-		UNISGOperative: { name: 'UNISG Operative', physDR: 0.42, anomDR: 0.35, beltSlots: 3, modSlots: 3, mp: 4 },
-		SinRadSuit: { name: 'Sin Rad-Suit', physDR: 0.4, anomDR: 0.65, beltSlots: 4, modSlots: 2, mp: 4 },
+		SentinelVanguard: { name: 'Sentinel Vanguard', physDR: 0.45, anomDR: 0.3, beltSlots: 2, modSlots: 3, mp: 4 },
+		IZCOperative: { name: 'IZC Operative', physDR: 0.42, anomDR: 0.35, beltSlots: 3, modSlots: 3, mp: 4 },
+		CartelRadSuit: { name: 'Cartel Rad-Suit', physDR: 0.4, anomDR: 0.65, beltSlots: 4, modSlots: 2, mp: 4 },
 		BulatSkat9M: { name: 'Bulat/Skat-9M', physDR: 0.55, anomDR: 0.4, beltSlots: 2, modSlots: 3, mp: 3, immuneToCrits: true },
 		ProtoExoskeleton: { name: 'Proto-Exoskeleton', physDR: 0.6, anomDR: 0.2, beltSlots: 2, modSlots: 2, mp: 3, weightKg: 20 },
-		MonolithHeavy: { name: 'Monolith Heavy', physDR: 0.62, anomDR: 0.8, beltSlots: 1, modSlots: 2, mp: 3 },
-		BanditBossCoat: { name: 'Bandit Boss Coat', physDR: 0.45, anomDR: 0.25, beltSlots: 3, modSlots: 2, mp: 4 },
+		ObeliskHeavy: { name: 'Obelisk Heavy', physDR: 0.62, anomDR: 0.8, beltSlots: 1, modSlots: 2, mp: 3 },
+		RaiderBossCoat: { name: 'Raider Boss Coat', physDR: 0.45, anomDR: 0.25, beltSlots: 3, modSlots: 2, mp: 4 },
 	},
 	tier5: {
 		RadiantSEVA: { name: 'Radiant SEVA', physDR: 0.5, anomDR: 0.8, beltSlots: 4, modSlots: 3, mp: 4, anomalyAdvantage: true },
-		FreedomExoskeleton: { name: 'Freedom Exoskeleton', physDR: 0.65, anomDR: 0.35, beltSlots: 2, modSlots: 3, mp: 3 },
-		LonerExoskeleton: { name: 'Loner Exoskeleton', physDR: 0.7, anomDR: 0.25, beltSlots: 2, modSlots: 2, mp: 2, weightKg: 40, immuneToProne: true },
-		MonolithExoskeleton: { name: 'Monolith Exoskeleton', physDR: 0.75, anomDR: 0.9, beltSlots: 1, modSlots: 2, mp: 2, weightKg: 40, immuneToProne: true },
-		DutyNosorog: { name: 'Duty Nosorog', physDR: 0.85, anomDR: 0.2, beltSlots: 1, modSlots: 2, mp: 2, weightKg: 50, halvesAPDamage: true },
+		LiberatorExoskeleton: { name: 'Liberator Exoskeleton', physDR: 0.65, anomDR: 0.35, beltSlots: 2, modSlots: 3, mp: 3 },
+		WandererExoskeleton: { name: 'Wanderer Exoskeleton', physDR: 0.7, anomDR: 0.25, beltSlots: 2, modSlots: 2, mp: 2, weightKg: 40, immuneToProne: true },
+		ObeliskExoskeleton: { name: 'Obelisk Exoskeleton', physDR: 0.75, anomDR: 0.9, beltSlots: 1, modSlots: 2, mp: 2, weightKg: 40, immuneToProne: true },
+		SentinelNosorog: { name: 'Sentinel Nosorog', physDR: 0.85, anomDR: 0.2, beltSlots: 1, modSlots: 2, mp: 2, weightKg: 50, halvesAPDamage: true },
 	},
 };
 
@@ -337,48 +337,48 @@ const MAP_LAYOUTS = {
 // database.js - Macro Map Network & Hidden Sub-Nodes
 const MACRO_MAP_DB = [
     // Lower Tier (T1)
-    { id: "perimeter", name: "The Perimeter", tier: 1, baseHazardModifier: 0, connectedZones: ["marshes", "smugglers_run"], allowedFactions: ["Rookie", "Bandit"], hiddenConnections: ["secret_cave"] },
-    { id: "marshes", name: "Toxic Marshes", tier: 1, baseHazardModifier: 0, connectedZones: ["perimeter", "scrapyard"], allowedFactions: ["Rookie", "Bandit"] },
-    { id: "smugglers_run", name: "Smuggler's Run", tier: 1, baseHazardModifier: 0, connectedZones: ["perimeter", "industrial_basin"], allowedFactions: ["Rookie", "Bandit"] },
+    { id: "perimeter", name: "The Perimeter", tier: 1, baseHazardModifier: 0, connectedZones: ["marshes", "smugglers_run"], allowedFactions: ["Rookie", "Raiders"], hiddenConnections: ["secret_cave"] },
+    { id: "marshes", name: "Toxic Marshes", tier: 1, baseHazardModifier: 0, connectedZones: ["perimeter", "scrapyard"], allowedFactions: ["Rookie", "Raiders"] },
+    { id: "smugglers_run", name: "Smuggler's Run", tier: 1, baseHazardModifier: 0, connectedZones: ["perimeter", "industrial_basin"], allowedFactions: ["Rookie", "Raiders"] },
 
     // Low-Mid Tier (T2)
-    { id: "scrapyard", name: "The Scrapyard", tier: 2, baseHazardModifier: 1, connectedZones: ["marshes", "industrial_basin", "dark_valley"], allowedFactions: ["Bandit", "Stalker"] },
-    { id: "industrial_basin", name: "Industrial Basin", tier: 2, baseHazardModifier: 1, connectedZones: ["smugglers_run", "scrapyard"], allowedFactions: ["Stalker", "Military"], hiddenConnections: ["secret_lab_alpha"] },
-    { id: "dark_valley", name: "Black Valley", tier: 2, baseHazardModifier: 1, connectedZones: ["scrapyard", "rostok"], allowedFactions: ["Bandit", "Freedom"] },
+    { id: "scrapyard", name: "The Scrapyard", tier: 2, baseHazardModifier: 1, connectedZones: ["marshes", "industrial_basin", "black_valley"], allowedFactions: ["Raiders", "Stalker"] },
+    { id: "industrial_basin", name: "Industrial Basin", tier: 2, baseHazardModifier: 1, connectedZones: ["smugglers_run", "scrapyard"], allowedFactions: ["Stalker", "Garrison"], hiddenConnections: ["secret_lab_alpha"] },
+    { id: "black_valley", name: "Black Valley", tier: 2, baseHazardModifier: 1, connectedZones: ["scrapyard", "scavengers_hub"], allowedFactions: ["Raiders", "Liberators"] },
 
     // Middle Tier (T3)
-    { id: "rostok", name: "Scavenger's Hub", tier: 3, baseHazardModifier: 0, connectedZones: ["dark_valley", "rail_yards", "yantar"], allowedFactions: ["Duty", "Stalker"], isSafeZone: true },
-    { id: "rail_yards", name: "The Rail-Yards", tier: 3, baseHazardModifier: 2, connectedZones: ["rostok", "army_warehouses"], allowedFactions: ["Mercenary", "Duty"], hiddenConnections: ["maintenance_tunnels"] },
-    { id: "yantar", name: "Dried Lake Sub-Station", tier: 3, baseHazardModifier: 2, connectedZones: ["rostok", "dead_city"], allowedFactions: ["Ecologist", "Zombie"], hiddenConnections: ["sub_station_depths"] },
+    { id: "scavengers_hub", name: "Scavenger's Hub", tier: 3, baseHazardModifier: 0, connectedZones: ["black_valley", "rail_yards", "dried_lake"], allowedFactions: ["Sentinels", "Stalker"], isSafeZone: true },
+    { id: "rail_yards", name: "The Rail-Yards", tier: 3, baseHazardModifier: 2, connectedZones: ["scavengers_hub", "vanguard_barracks"], allowedFactions: ["Contractors", "Sentinels"], hiddenConnections: ["maintenance_tunnels"] },
+    { id: "dried_lake", name: "Dried Lake Sub-Station", tier: 3, baseHazardModifier: 2, connectedZones: ["scavengers_hub", "dead_city"], allowedFactions: ["Ecologist", "Zombie"], hiddenConnections: ["sub_station_depths"] },
 
     // High-Mid Tier (T4)
-    { id: "army_warehouses", name: "Vanguard Barracks", tier: 4, baseHazardModifier: 3, connectedZones: ["rail_yards", "red_forest"], allowedFactions: ["Freedom", "Duty"] },
-    { id: "dead_city", name: "Ghost Town", tier: 4, baseHazardModifier: 3, connectedZones: ["yantar", "red_forest"], allowedFactions: ["Mercenary", "Bandit"], hiddenConnections: ["secret_lab_beta"] },
-    { id: "red_forest", name: "Crimson Woods", tier: 4, baseHazardModifier: 3, connectedZones: ["army_warehouses", "dead_city", "jupiter"], allowedFactions: ["Monolith", "Mutant"], hiddenConnections: ["deep_caverns"] },
+    { id: "vanguard_barracks", name: "Vanguard Barracks", tier: 4, baseHazardModifier: 3, connectedZones: ["rail_yards", "red_forest"], allowedFactions: ["Liberators", "Sentinels"] },
+    { id: "dead_city", name: "Ghost Town", tier: 4, baseHazardModifier: 3, connectedZones: ["dried_lake", "red_forest"], allowedFactions: ["Contractors", "Raiders"], hiddenConnections: ["secret_lab_beta"] },
+    { id: "red_forest", name: "Crimson Woods", tier: 4, baseHazardModifier: 3, connectedZones: ["vanguard_barracks", "dead_city", "quarry_basin"], allowedFactions: ["Obelisk", "Mutant"], hiddenConnections: ["deep_caverns"] },
 
     // High Tier (T5)
-    { id: "jupiter", name: "Quarry Basin", tier: 5, baseHazardModifier: 4, connectedZones: ["red_forest", "zaton", "radar"], allowedFactions: ["Mercenary", "Monolith"], hiddenConnections: ["underground_labyrinth"] },
-    { id: "zaton", name: "Ship Graveyard", tier: 5, baseHazardModifier: 4, connectedZones: ["jupiter", "radar"], allowedFactions: ["Stalker", "Bandit"] },
-    { id: "radar", name: "The Antenna Grid", tier: 5, baseHazardModifier: 4, connectedZones: ["jupiter", "zaton", "pripyat"], allowedFactions: ["Monolith", "Zombie"], hiddenConnections: ["secret_lab_gamma"] },
+    { id: "quarry_basin", name: "Quarry Basin", tier: 5, baseHazardModifier: 4, connectedZones: ["red_forest", "ship_graveyard", "antenna_grid"], allowedFactions: ["Contractors", "Obelisk"], hiddenConnections: ["underground_labyrinth"] },
+    { id: "ship_graveyard", name: "Ship Graveyard", tier: 5, baseHazardModifier: 4, connectedZones: ["quarry_basin", "antenna_grid"], allowedFactions: ["Stalker", "Raiders"] },
+    { id: "antenna_grid", name: "The Antenna Grid", tier: 5, baseHazardModifier: 4, connectedZones: ["quarry_basin", "ship_graveyard", "abandoned_city"], allowedFactions: ["Obelisk", "Zombie"], hiddenConnections: ["secret_lab_gamma"] },
 
     // Extreme Tier (T6)
-    { id: "pripyat", name: "Abandoned City", tier: 6, baseHazardModifier: 5, connectedZones: ["radar", "outskirts", "hospital"], allowedFactions: ["Monolith", "Military"], hiddenConnections: ["underground_bunker"] },
-    { id: "outskirts", name: "Anomalous Epicenter", tier: 6, baseHazardModifier: 5, connectedZones: ["pripyat"], allowedFactions: ["Monolith"] },
-    { id: "hospital", name: "The Siege Ward", tier: 6, baseHazardModifier: 5, connectedZones: ["pripyat", "cnpp"], allowedFactions: ["Monolith", "Military"], hiddenConnections: ["siege_catacombs"] },
+    { id: "abandoned_city", name: "Abandoned City", tier: 6, baseHazardModifier: 5, connectedZones: ["antenna_grid", "outskirts", "hospital"], allowedFactions: ["Obelisk", "Garrison"], hiddenConnections: ["underground_bunker"] },
+    { id: "outskirts", name: "Anomalous Epicenter", tier: 6, baseHazardModifier: 5, connectedZones: ["abandoned_city"], allowedFactions: ["Obelisk"] },
+    { id: "hospital", name: "The Siege Ward", tier: 6, baseHazardModifier: 5, connectedZones: ["abandoned_city", "reactor_core"], allowedFactions: ["Obelisk", "Garrison"], hiddenConnections: ["siege_catacombs"] },
 
     // Certain Death (T7)
-    { id: "cnpp", name: "The Reactor Core", tier: 7, baseHazardModifier: 6, connectedZones: ["hospital"], allowedFactions: ["Monolith"] },
+    { id: "reactor_core", name: "The Reactor Core", tier: 7, baseHazardModifier: 6, connectedZones: ["hospital"], allowedFactions: ["Obelisk"] },
 
     // Hidden Sub-Nodes
     { id: "secret_cave", name: "Secret Cave Area", tier: 1, baseHazardModifier: 1, connectedZones: ["perimeter"], accessCondition: { requiresCheck: "Perception", DC: 14 } },
     { id: "secret_lab_alpha", name: "Secret Lab Alpha", tier: 2, baseHazardModifier: 2, connectedZones: ["industrial_basin"], accessCondition: { requiresCheck: "Perception", DC: 15 } },
-    { id: "sub_station_depths", name: "Sub-Station Depths", tier: 3, baseHazardModifier: 3, connectedZones: ["yantar"], accessCondition: { requiresCheck: "Perception", DC: 16 } },
+    { id: "sub_station_depths", name: "Sub-Station Depths", tier: 3, baseHazardModifier: 3, connectedZones: ["dried_lake"], accessCondition: { requiresCheck: "Perception", DC: 16 } },
     { id: "maintenance_tunnels", name: "Maintenance Tunnels", tier: 3, baseHazardModifier: 3, connectedZones: ["rail_yards"], accessCondition: { requiresCheck: "Perception", DC: 15 } },
     { id: "secret_lab_beta", name: "Secret Lab Beta", tier: 4, baseHazardModifier: 4, connectedZones: ["dead_city"], accessCondition: { requiresCheck: "Perception", DC: 17 } },
     { id: "deep_caverns", name: "Deep Caverns", tier: 4, baseHazardModifier: 4, connectedZones: ["red_forest"], accessCondition: { requiresCheck: "Perception", DC: 16 } },
-    { id: "underground_labyrinth", name: "Underground Labyrinth", tier: 5, baseHazardModifier: 5, connectedZones: ["jupiter"], accessCondition: { requiresCheck: "Perception", DC: 18 } },
-    { id: "secret_lab_gamma", name: "Secret Lab Gamma", tier: 5, baseHazardModifier: 5, connectedZones: ["radar"], accessCondition: { requiresCheck: "Perception", DC: 18 } },
-    { id: "underground_bunker", name: "Underground Bunker", tier: 6, baseHazardModifier: 6, connectedZones: ["pripyat"], accessCondition: { requiresCheck: "Perception", DC: 19 } },
+    { id: "underground_labyrinth", name: "Underground Labyrinth", tier: 5, baseHazardModifier: 5, connectedZones: ["quarry_basin"], accessCondition: { requiresCheck: "Perception", DC: 18 } },
+    { id: "secret_lab_gamma", name: "Secret Lab Gamma", tier: 5, baseHazardModifier: 5, connectedZones: ["antenna_grid"], accessCondition: { requiresCheck: "Perception", DC: 18 } },
+    { id: "underground_bunker", name: "Underground Bunker", tier: 6, baseHazardModifier: 6, connectedZones: ["abandoned_city"], accessCondition: { requiresCheck: "Perception", DC: 19 } },
     { id: "siege_catacombs", name: "Siege Catacombs", tier: 6, baseHazardModifier: 6, connectedZones: ["hospital"], accessCondition: { requiresCheck: "Perception", DC: 19 } }
 ];
 

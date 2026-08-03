@@ -15,23 +15,23 @@ const RANKS = {
 // Faction decks define relative weightings for ranks when spawning enemies.
 // We provide simple weight arrays summing to a convenient scale.
 const FACTIONS = {
-  Bandits: { name: 'Bandits', deckWeights: { Rookie: 40, Experienced: 30, Professional: 20, Veteran: 8, Expert: 2, Master: 0, Legend: 0 } },
-  Renegades: { name: 'Renegades', deckWeights: { Rookie: 30, Experienced: 30, Professional: 20, Veteran: 10, Expert: 7, Master: 2, Legend: 1 } },
-  Loners: { name: 'Loners', deckWeights: { Rookie: 25, Experienced: 30, Professional: 25, Veteran: 12, Expert: 6, Master: 1, Legend: 1 } },
-  ClearSky: { name: 'Clear Sky', deckWeights: { Rookie: 10, Experienced: 25, Professional: 30, Veteran: 20, Expert: 10, Master: 4, Legend: 1 } },
-  Military: { name: 'Military', deckWeights: { Rookie: 5, Experienced: 20, Professional: 30, Veteran: 25, Expert: 12, Master: 6, Legend: 2 } },
-  Duty: { name: 'Duty', deckWeights: { Rookie: 5, Experienced: 15, Professional: 30, Veteran: 30, Expert: 12, Master: 6, Legend: 2 } },
-  Freedom: { name: 'Freedom', deckWeights: { Rookie: 10, Experienced: 20, Professional: 30, Veteran: 25, Expert: 10, Master: 4, Legend: 1 } },
-  Mercenaries: { name: 'Mercenaries', deckWeights: { Rookie: 5, Experienced: 10, Professional: 30, Veteran: 30, Expert: 15, Master: 7, Legend: 3 } },
-  Monolith: { name: 'Monolith', deckWeights: { Rookie: 0, Experienced: 5, Professional: 20, Veteran: 30, Expert: 25, Master: 15, Legend: 5 } },
-  Sin: { name: 'Sin', deckWeights: { Rookie: 10, Experienced: 25, Professional: 30, Veteran: 20, Expert: 10, Master: 4, Legend: 1 } },
-  UNISG: { name: 'UNISG', deckWeights: { Rookie: 5, Experienced: 15, Professional: 30, Veteran: 30, Expert: 12, Master: 6, Legend: 2 } },
-  Mutants: { name: 'Mutants', deckWeights: { Rookie: 40, Experienced: 35, Professional: 20, Veteran: 5, Expert: 0, Master: 0, Legend: 0 } },
+  Raiders: { name: 'Raiders', deckWeights: { Rookie: 40, Experienced: 30, Professional: 20, Veteran: 8, Expert: 2, Master: 0, Legend: 0 } },
+  Outcasts: { name: 'Outcasts', deckWeights: { Rookie: 30, Experienced: 30, Professional: 20, Veteran: 10, Expert: 7, Master: 2, Legend: 1 } },
+  Wanderers: { name: 'Wanderers', deckWeights: { Rookie: 25, Experienced: 30, Professional: 25, Veteran: 12, Expert: 6, Master: 1, Legend: 1 } },
+  Prospectors: { name: 'Prospectors', deckWeights: { Rookie: 10, Experienced: 25, Professional: 30, Veteran: 20, Expert: 10, Master: 4, Legend: 1 } },
+  Garrison: { name: 'Garrison', deckWeights: { Rookie: 5, Experienced: 20, Professional: 30, Veteran: 25, Expert: 12, Master: 6, Legend: 2 } },
+  Sentinels: { name: 'Sentinels', deckWeights: { Rookie: 5, Experienced: 15, Professional: 30, Veteran: 30, Expert: 12, Master: 6, Legend: 2 } },
+  Liberators: { name: 'Liberators', deckWeights: { Rookie: 10, Experienced: 20, Professional: 30, Veteran: 25, Expert: 10, Master: 4, Legend: 1 } },
+  Contractors: { name: 'Contractors', deckWeights: { Rookie: 5, Experienced: 10, Professional: 30, Veteran: 30, Expert: 15, Master: 7, Legend: 3 } },
+  Obelisk: { name: 'Obelisk', deckWeights: { Rookie: 0, Experienced: 5, Professional: 20, Veteran: 30, Expert: 25, Master: 15, Legend: 5 } },
+  Cartel: { name: 'Cartel', deckWeights: { Rookie: 10, Experienced: 25, Professional: 30, Veteran: 20, Expert: 10, Master: 4, Legend: 1 } },
+  IZC: { name: 'IZC', deckWeights: { Rookie: 5, Experienced: 15, Professional: 30, Veteran: 30, Expert: 12, Master: 6, Legend: 2 } },
+  Mutant: { name: 'Mutant', deckWeights: { Rookie: 40, Experienced: 35, Professional: 20, Veteran: 5, Expert: 0, Master: 0, Legend: 0 } },
 };
 
 // Utility: pick a rank from a faction deck using weights
 function pickRankFromFaction(factionName) {
-  const faction = FACTIONS[factionName] || FACTIONS.Bandits;
+  const faction = FACTIONS[factionName] || FACTIONS.Raiders;
   const weights = faction.deckWeights;
   const pool = [];
   Object.keys(weights).forEach((rank) => {

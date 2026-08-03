@@ -1357,7 +1357,7 @@ class Mutant {
 class HumanEnemy extends Mutant {
   constructor(name, x, y, faction, rankName, weaponDb, armorDb) {
     super(name, x, y);
-    this.faction = faction || 'Bandits';
+    this.faction = faction || 'Raiders';
     this.rank = rankName || 'Rookie';
     this.rankData = (typeof RANKS !== 'undefined' && RANKS[this.rank]) || { ap: 4, mp: 4, d20Mod: 0, moraleHPPercent: 50 };
     this.ap = this.rankData.ap;
@@ -2805,7 +2805,7 @@ function initializeTacticalEncounterForZone(zoneId) {
   spawnSectorAnomalies(hazardCount, zone.tier);
   spawnArtifactsInSector(zone);
 
-  const allowedFactions = zone.allowedFactions || ["Bandit"];
+  const allowedFactions = zone.allowedFactions || ["Raiders"];
   const chosenFaction = allowedFactions[Math.floor(Math.random() * allowedFactions.length)];
 
   log(`[TACTICAL SETUP] Combat engaged in ${zone.name} (Tier ${zone.tier} | Hazard: ${zone.baseHazardModifier}). Enemy: ${chosenFaction}`);
